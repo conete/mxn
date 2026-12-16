@@ -38,10 +38,12 @@ var POLICY_TEXT = {
 
 mxn.policy = {
 	/** true when provider `api` may use data source `kind` */
+	/** open formats your own server or file delivers (GeoJSON, WFS, OGC API Features, GML, CSV): drawn on the client, allowed on every map */
+	open: ['geojson', 'wfs', 'ogcapi', 'gml', 'csv'],
 	allows: function (api, kind) {
 		var r = mxn.libs && mxn.libs.loaded[api];
 		var allowed = r ? (r.provider.data || []) : [];
-		return allowed.indexOf(kind) !== -1 || (kind === 'geojson' && !r);
+		return allowed.indexOf(kind) !== -1 || mxn.policy.open.indexOf(kind) !== -1;
 	},
 	check: function (api, kind) {
 		if (mxn.policy.allows(api, kind)) { return true; }
@@ -527,16 +529,205 @@ function loadFeatureService(o) {
 	return page(0);
 }
 
-function loadWFS(o) {
-	var url = String(o.url);
+/** the GeoJSON output format name each server family understands (GML is the fallback for everything else) */
+var WFS_JSON = { geoserver: 'application/json', mapserver: 'geojson', qgis: 'application/geo+json', deegree: 'application/geo+json', geonode: 'application/json' };
+
+/**
+ * OGC WFS 1.0 / 1.1 / 2.0 from any server (GeoServer, MapServer, QGIS Server, deegree, ArcGIS Server, GeoNode ...).
+ * o: { url, typeName, version ('2.0.0'), server ('geoserver' | 'mapserver' | 'qgis' | 'deegree'), outputFormat ('gml' to skip
+ *      JSON), maxFeatures, bbox ([w,s,e,n] or 'view'), cql (GeoServer CQL_FILTER), axis ('latlon' | 'lonlat' for odd GML) }
+ * Asks for GeoJSON; when the server cannot send it, asks again for GML and converts it (mxn.data.gmlToGeoJSON).
+ */
+function loadWFS(o, map) {
+	var url = String(o.url), version = o.version || '2.0.0', v2 = /^2/.test(version);
 	var sep = url.indexOf('?') >= 0 ? '&' : '?';
-	if (!/request=getfeature/i.test(url)) {
-		url += sep + 'service=WFS&version=' + (o.version || '2.0.0') + '&request=GetFeature&typeNames=' + encodeURIComponent(o.typeName || o.layer || '') +
-			'&outputFormat=' + encodeURIComponent(o.outputFormat || 'application/json') + '&srsName=EPSG:4326&count=' + (o.maxFeatures || 2000);
-		if (o.bbox) { url += '&bbox=' + o.bbox.join(',') + ',EPSG:4326'; }
+	var fmt = o.outputFormat || WFS_JSON[o.server] || 'application/json';
+	function build(format) {
+		if (/request=getfeature/i.test(url)) { return url; }
+		var q = url + sep + 'service=WFS&version=' + version + '&request=GetFeature&' + (v2 ? 'typeNames=' : 'typeName=') +
+			encodeURIComponent(o.typeName || o.typeNames || o.layer || '') + '&srsName=EPSG:4326&' + (v2 ? 'count=' : 'maxFeatures=') + (o.maxFeatures || 2000);
+		if (format && format !== 'gml') { q += '&outputFormat=' + encodeURIComponent(format); }
+		var bbox = o.bbox === 'view' && map ? (function (b) { return [b.sw.lon, b.sw.lat, b.ne.lon, b.ne.lat]; })(map.getBounds()) : o.bbox;
+		// WFS 1.1/2.0 read EPSG:4326 boxes as lat/lon; 1.0 as lon/lat
+		if (bbox) { q += '&bbox=' + (version === '1.0.0' ? bbox.join(',') : [bbox[1], bbox[0], bbox[3], bbox[2]].join(',') + ',urn:ogc:def:crs:EPSG::4326'); }
+		if (o.cql) { q += '&CQL_FILTER=' + encodeURIComponent(o.cql); }
+		return q;
 	}
-	return fetchJSON(url);
+	function read(format) {
+		return fetchText(build(format)).then(function (text) {
+			if (typeof text === 'object') { return text; }   // file:// companion
+			var t = String(text).replace(/^﻿/, '').trim();
+			if (t.charAt(0) === '{') { return JSON.parse(t); }
+			if (/<(\w+:)?(ExceptionReport|ServiceExceptionReport|Exception)\b/.test(t.slice(0, 600))) {
+				var m = t.match(/<(?:\w+:)?(?:ExceptionText|ServiceException)[^>]*>([\s\S]*?)<\//);
+				var msg = m ? m[1].replace(/<!\[CDATA\[|\]\]>/g, '').trim() : 'service exception';
+				if (format !== 'gml' && /format/i.test(msg)) { return read('gml'); }    // no GeoJSON on this server: GML then
+				throw new Error('WFS: ' + msg);
+			}
+			if (t.charAt(0) === '<') { return gmlToGeoJSON(t, { axis: o.axis, version: version }); }
+			throw new Error('WFS: unexpected answer (' + t.slice(0, 80) + ')');
+		}, function (e) {
+			// some servers (MapServer) answer an unknown outputFormat with HTTP 400: try GML before giving up
+			if (format !== 'gml' && !o.outputFormat && /HTTP 400/.test(e.message)) { return read('gml'); }
+			throw e;
+		});
+	}
+	return read(fmt);
 }
+
+/**
+ * GML 2 / 3 / 3.2 (WFS GetFeature answers, .gml files) -> GeoJSON. Points, lines, polygons, multi-geometries, curves and
+ * surfaces made of linear segments; attributes are the simple child elements of each feature.
+ * Axis order: WFS 1.0 and http://www.opengis.net/gml/srs/epsg.xml#4326 are lon/lat; EPSG:4326 in WFS 1.1/2.0 and
+ * urn:ogc:def:crs:EPSG::4326 are lat/lon; EPSG:3857/900913 coordinates are converted to degrees. opts.axis overrides.
+ */
+function gmlToGeoJSON(xml, opts) {
+	opts = opts || {};
+	if (typeof DOMParser === 'undefined') { throw new Error('GML needs a browser (DOMParser)'); }
+	var doc = typeof xml === 'string' ? new DOMParser().parseFromString(xml, 'application/xml') : xml;
+	if (doc.getElementsByTagName('parsererror').length) { throw new Error('GML: not valid XML'); }
+	var GML = /^http:\/\/www\.opengis\.net\/gml/;
+	var GEOM = /^(Point|LineString|LinearRing|Polygon|MultiPoint|MultiLineString|MultiCurve|MultiPolygon|MultiSurface|MultiGeometry|Curve|Surface|Envelope|Box)$/;
+	var kids = function (el) { var out = []; for (var c = el.firstElementChild; c; c = c.nextElementSibling) { out.push(c); } return out; };
+	var first = function (el, names) { var list = el.getElementsByTagNameNS('*', names); return list.length ? list[0] : null; };
+	function srsOf(el) {
+		for (var e = el; e && e.getAttribute; e = e.parentNode) { var s = e.getAttribute('srsName'); if (s) { return s; } }
+		return '';
+	}
+	function order(srs) {
+		if (opts.axis) { return opts.axis; }
+		if (/3857|900913|102100/.test(srs)) { return 'mercator'; }
+		if (/epsg\.xml#4326/i.test(srs) || /CRS84/i.test(srs)) { return 'lonlat'; }
+		if (/4326/.test(srs)) { return opts.version === '1.0.0' ? 'lonlat' : 'latlon'; }
+		return opts.version === '1.0.0' || !opts.version ? 'lonlat' : 'latlon';
+	}
+	function coords(el, ax) {
+		var dim = Number(el.getAttribute('srsDimension') || (el.parentNode && el.parentNode.getAttribute && el.parentNode.getAttribute('srsDimension')) || 2);
+		var out = [], txt, n, i;
+		var pl = first(el, 'posList');
+		if (el.localName === 'posList' || pl) {
+			n = String((pl || el).textContent).trim().split(/\s+/).map(Number);
+			if (pl && pl.getAttribute('srsDimension')) { dim = Number(pl.getAttribute('srsDimension')); }
+			for (i = 0; i + 1 < n.length; i += dim) { out.push([n[i], n[i + 1]]); }
+		}
+		else if ((txt = first(el, 'coordinates')) || el.localName === 'coordinates') {
+			String((txt || el).textContent).trim().split(/\s+/).forEach(function (pair) { var p = pair.split(','); out.push([Number(p[0]), Number(p[1])]); });
+			ax = ax === 'latlon' && opts.version !== '1.0.0' && !opts.axis ? 'lonlat' : ax;   // gml:coordinates is GML 2 (x,y)
+		}
+		else {
+			var pos = el.getElementsByTagNameNS('*', 'pos');
+			if (pos.length) { for (i = 0; i < pos.length; i++) { n = pos[i].textContent.trim().split(/\s+/).map(Number); out.push([n[0], n[1]]); } }
+			else {
+				var c = el.getElementsByTagNameNS('*', 'coord');
+				for (i = 0; i < c.length; i++) { out.push([Number(first(c[i], 'X').textContent), Number(first(c[i], 'Y').textContent)]); }
+			}
+		}
+		return out.map(function (p) {
+			if (ax === 'latlon') { return [p[1], p[0]]; }
+			if (ax === 'mercator') { return [p[0] / 20037508.34 * 180, Math.atan(Math.exp(p[1] / 6378137)) * 360 / Math.PI - 90]; }
+			return p;
+		});
+	}
+	function rings(poly, ax) {
+		var out = [];
+		kids(poly).forEach(function (k) {
+			if (/^(exterior|outerBoundaryIs|interior|innerBoundaryIs)$/.test(k.localName)) {
+				var r = coords(k, ax);
+				if (/^(exterior|outerBoundaryIs)$/.test(k.localName)) { out.unshift(r); } else { out.push(r); }
+			}
+		});
+		return out;
+	}
+	function parts(el, member, ax, fn) {
+		var out = [];
+		kids(el).forEach(function (m) {
+			if (member.test(m.localName)) { kids(m).forEach(function (g) { var v = fn(g, ax); if (v) { out.push(v); } }); }
+		});
+		return out;
+	}
+	function lineOf(g, ax) { return /^(LineString|Curve|LinearRing)$/.test(g.localName) ? coords(g, ax) : null; }
+	function polyOf(g, ax) {
+		if (g.localName === 'Polygon') { return rings(g, ax); }
+		if (g.localName === 'Surface') { var p = first(g, 'PolygonPatch'); return p ? rings(p, ax) : null; }
+		return null;
+	}
+	function geometry(g) {
+		var ax = order(srsOf(g));
+		switch (g.localName) {
+			case 'Point': return { type: 'Point', coordinates: coords(g, ax)[0] };
+			case 'LineString': case 'Curve': case 'LinearRing': return { type: 'LineString', coordinates: coords(g, ax) };
+			case 'Polygon': case 'Surface': return { type: 'Polygon', coordinates: polyOf(g, ax) };
+			case 'Envelope': case 'Box':
+				var lc = first(g, 'lowerCorner'), uc = first(g, 'upperCorner'), c;
+				if (lc && uc) {
+					c = [lc, uc].map(function (e) { var n = e.textContent.trim().split(/\s+/).map(Number); return ax === 'latlon' ? [n[1], n[0]] : [n[0], n[1]]; });
+				} else { c = coords(g, ax); }
+				if (c.length < 2) { return null; }
+				return { type: 'Polygon', coordinates: [[[c[0][0], c[0][1]], [c[1][0], c[0][1]], [c[1][0], c[1][1]], [c[0][0], c[1][1]], [c[0][0], c[0][1]]]] };
+			case 'MultiPoint': return { type: 'MultiPoint', coordinates: parts(g, /^pointMembers?$/, ax, function (p) { return p.localName === 'Point' ? coords(p, ax)[0] : null; }) };
+			case 'MultiLineString': case 'MultiCurve': return { type: 'MultiLineString', coordinates: parts(g, /^(lineStringMember|curveMembers?)$/, ax, lineOf) };
+			case 'MultiPolygon': case 'MultiSurface': return { type: 'MultiPolygon', coordinates: parts(g, /^(polygonMember|surfaceMembers?)$/, ax, polyOf) };
+			case 'MultiGeometry':
+				return { type: 'GeometryCollection', geometries: parts(g, /^geometryMembers?$/, ax, function (x) { return GML.test(x.namespaceURI) && GEOM.test(x.localName) ? geometry(x) : null; }) };
+		}
+		return null;
+	}
+	function feature(el) {
+		var props = {}, geom = null;
+		kids(el).forEach(function (k) {
+			if (GML.test(k.namespaceURI) && /^(boundedBy|name|description)$/.test(k.localName)) { return; }
+			var g = k.firstElementChild;
+			if (g && GML.test(g.namespaceURI) && GEOM.test(g.localName)) { if (!geom) { geom = geometry(g); } return; }
+			if (!k.firstElementChild) {
+				var v = k.textContent;
+				props[k.localName] = v !== '' && !isNaN(Number(v)) && !/^0\d/.test(v) ? Number(v) : v;
+			}
+		});
+		var id = el.getAttribute('gml:id') || el.getAttribute('fid') || el.getAttributeNS('http://www.opengis.net/gml/3.2', 'id') || undefined;
+		return geom ? { type: 'Feature', id: id, geometry: geom, properties: props } : null;
+	}
+	var feats = [];
+	var root = doc.documentElement;
+	var members = root.getElementsByTagNameNS('*', 'featureMember');
+	var collect = function (list, plural) {
+		for (var i = 0; i < list.length; i++) {
+			(plural ? kids(list[i]) : [list[i].firstElementChild]).forEach(function (f) { if (f) { var x = feature(f); if (x) { feats.push(x); } } });
+		}
+	};
+	collect(members, false);
+	collect(root.getElementsByTagNameNS('*', 'featureMembers'), true);
+	if (!feats.length) { collect(root.getElementsByTagNameNS('*', 'member'), false); }   // WFS 2.0 wfs:member
+	return { type: 'FeatureCollection', features: feats };
+}
+
+/**
+ * OGC API - Features (the JSON/REST successor of WFS): GeoServer, pygeoapi, QGIS Server (/wfs3), MapServer 8, ldproxy,
+ * ArcGIS Enterprise. o: { url: '.../collections/{id}' or '.../collections/{id}/items' or the API root + collection,
+ * maxFeatures, bbox ([w,s,e,n] or 'view'), filter (CQL2 text, where the server supports it), format ('json') }
+ * Follows the "next" links until maxFeatures.
+ */
+function loadOgcFeatures(o, map) {
+	var base = String(o.url).replace(/\/+$/, '').split('?')[0];
+	var extra = String(o.url).indexOf('?') >= 0 ? String(o.url).split('?')[1] : '';
+	var items = /\/items(\.json|\.geojson)?$/.test(base) ? base : (o.collection ? base + '/collections/' + encodeURIComponent(o.collection) + '/items' :
+		(/\/collections\/[^/]+$/.test(base) ? base + '/items' : null));
+	if (!items) { return Promise.reject(new Error('OGC API Features: give the collection url (.../collections/{id}) or url + collection')); }
+	var max = o.maxFeatures || 2000, out = [];
+	var bbox = o.bbox === 'view' && map ? (function (b) { return [b.sw.lon, b.sw.lat, b.ne.lon, b.ne.lat]; })(map.getBounds()) : o.bbox;
+	var qs = [extra, o.format === false ? '' : 'f=' + encodeURIComponent(o.format || 'json'), 'limit=' + Math.min(o.pageSize || 500, max),
+		bbox ? 'bbox=' + bbox.join(',') : '', o.filter ? 'filter=' + encodeURIComponent(o.filter) + '&filter-lang=cql2-text' : ''].filter(Boolean).join('&');
+	function page(url) {
+		return fetchJSON(url, { headers: { Accept: 'application/geo+json, application/json;q=0.9' } }).then(function (fc) {
+			out = out.concat(fc.features || []);
+			var next = (fc.links || []).filter(function (l) { return l.rel === 'next' && (!l.type || /json/.test(l.type)); })[0];
+			if (next && out.length < max && (fc.features || []).length) { return page(new URL(next.href, url).href); }
+			return { type: 'FeatureCollection', features: out.slice(0, max) };
+		});
+	}
+	return page(items + (qs ? '?' + qs : ''));
+}
+
+var OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 
 /** OpenStreetMap through Overpass: o.query (full Overpass QL) or o.tags ('building', 'amenity=cafe', ...) in the map extent */
 function loadOverpass(o, map) {
@@ -554,16 +745,29 @@ function loadOverpass(o, map) {
 		});
 		q = '[out:json][timeout:25];(' + tags.map(function (t) { return 'nwr' + t + '(' + bbox + ');'; }).join('') + ');out geom ' + (o.maxFeatures || 2000) + ';';
 	}
-	return fetch(o.endpoint || 'https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q),
-		headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
-		.then(function (r) { if (!r.ok) { throw new Error('Overpass HTTP ' + r.status); } return r.json(); })
-		.then(overpassToGeoJSON);
+	// the public Overpass servers are often busy: try the mirrors, then once more after a pause
+	var endpoints = o.endpoint ? [o.endpoint] : (mxn.config.overpassEndpoints || OVERPASS);
+	function ask(i, round) {
+		if (i >= endpoints.length) {
+			if (round) { return Promise.reject(new Error('The OpenStreetMap Overpass servers are busy -- try again in a minute (or set mxn.config.overpassEndpoints)')); }
+			return new Promise(function (r) { setTimeout(r, 2500); }).then(function () { return ask(0, 1); });
+		}
+		return fetch(endpoints[i], { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+			.then(function (r) {
+				if (!r.ok || !/json/.test(r.headers.get('content-type') || '')) { throw new Error('busy'); }
+				return r.json();
+			})
+			.then(overpassToGeoJSON, function () { return ask(i + 1, round); });
+	}
+	return ask(0, 0);
 }
 
 mxn.data = {
 	loaders: {
 		geojson: function (o) { return o.data ? Promise.resolve(o.data) : fetchJSON(o.url); },
 		wfs: loadWFS,
+		ogcapi: loadOgcFeatures,
+		gml: function (o) { return o.data ? Promise.resolve(gmlToGeoJSON(o.data, o)) : fetchText(o.url).then(function (t) { return typeof t === 'object' ? t : gmlToGeoJSON(t, o); }); },
 		featureservice: loadFeatureService,
 		overpass: loadOverpass,
 		csv: function (o) {
@@ -573,6 +777,7 @@ mxn.data = {
 	},
 	overpassToGeoJSON: overpassToGeoJSON,
 	csvToGeoJSON: csvToGeoJSON,
+	gmlToGeoJSON: gmlToGeoJSON,
 	normalise: normalise,
 	fetchJSON: fetchJSON,
 	fetchText: fetchText,
@@ -600,7 +805,7 @@ var DataLayer = mxn.DataLayer = function (map, o) {
 	this.name = o.name || o.title || this.id;
 	this.style = mxn.util.merge(mxn.util.merge({}, DEFAULT_STYLE), o.style || {});
 	this.label = o.label ? (typeof o.label === 'string' ? { field: o.label } : o.label) : null;
-	this.popup = o.popup !== false;
+	this.popup = o.popup === false ? false : (o.popup || true);   // true, an html template with {field} or a function(feature)
 	this.visible = o.visible !== false;
 	this.opacity = typeof o.opacity === 'number' ? o.opacity : 1;
 	this.minZoom = o.minZoom; this.maxZoom = o.maxZoom;
@@ -1098,6 +1303,7 @@ function genericHeatmap(ms, layer, pts, opts) {
 // ------------------------------------------------------------------------------------------------- Mapstraction API
 
 var MS = mxn.Mapstraction.prototype;
+var ALIAS = { oaf: 'ogcapi', ogcfeatures: 'ogcapi', 'ogc-api': 'ogcapi', 'ogcapi-features': 'ogcapi', arcgis: 'featureservice', csv2: 'csv' };
 
 /**
  * Adds a data layer. Returns the mxn.DataLayer immediately; layer.ready is a Promise resolved when the data is drawn.
@@ -1106,7 +1312,7 @@ MS.addData = function (o) {
 	var ms = this;
 	if (!this.dataLayers) { this.dataLayers = []; mxn.addEvents(this, ['dataLayerAdded', 'dataLayerRemoved']); }
 	o = typeof o === 'string' ? { type: /\/(FeatureServer|MapServer)(\/\d+)?\/?$/i.test(o) ? 'featureservice' : 'geojson', url: o } : o;
-	var type = o.type || 'geojson';
+	var type = o.type = ALIAS[o.type] || o.type || 'geojson';
 	var layer = new DataLayer(this, o);
 	if (!o.internal) { mxn.policy.check(this.api, type === 'csv' ? 'csv' : type); }
 	this.dataLayers.push(layer);

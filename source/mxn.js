@@ -765,6 +765,10 @@ function assetUrl(asset, provider, version) {
 function loadAsset(asset, provider, version) {
 	var url = assetUrl(asset, provider, version);
 	var type = (typeof asset === 'object' && asset.type) || (/\.css(\?|$)/.test(url) ? 'css' : 'script');
+	// one copy per SDK file: keyed by the registry url, so an SDK already loaded online is reused offline (and the
+	// other way round) instead of a second copy replacing the global (window.L, ol ...) under maps that already use it
+	var id = (typeof asset === 'string' ? asset : asset.url) + '|' + version;
+	if (loadedAssets[id]) { return loadedAssets[id]; }
 	if (loadedAssets[url]) { return loadedAssets[url]; }
 	var p;
 	if (type === 'css') {
@@ -784,7 +788,7 @@ function loadAsset(asset, provider, version) {
 	else {
 		p = mxn.util.loadScript(url, null, asset.attrs);
 	}
-	loadedAssets[url] = p;
+	loadedAssets[url] = loadedAssets[id] = p;
 	return p;
 }
 

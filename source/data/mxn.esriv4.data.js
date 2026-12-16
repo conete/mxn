@@ -155,7 +155,8 @@ Mapstraction: {
 						}; })(this));
 				}
 				break;
-			case 'wms': h = new E.WMSLayer({ url: o.url, sublayers: o.layers ? String(o.layers).split(',').map(function (n) { return { name: n }; }) : undefined, opacity: layer.opacity }); break;
+			case 'wms': h = new E.WMSLayer({ url: o.url, sublayers: o.layers ? String(o.layers).split(',').map(function (n) { return { name: n }; }) : undefined, opacity: layer.opacity,
+				imageFormat: o.format || undefined, customParameters: o.params || undefined, title: layer.name }); break;
 			case 'kml': h = new E.KMLLayer({ url: o.url, title: layer.name }); break;
 			default: return undefined;
 		}

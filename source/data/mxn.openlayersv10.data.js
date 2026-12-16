@@ -95,7 +95,8 @@ Mapstraction: {
 		var o = layer.options, map = this.maps[this.api];
 		var h;
 		if (layer.type === 'wms') {
-			h = new ol.layer.Image({ opacity: layer.opacity, source: new ol.source.ImageWMS({ url: o.url, params: { LAYERS: o.layers || o.layer || '', TRANSPARENT: true }, crossOrigin: 'anonymous' }) });
+			h = new ol.layer.Image({ opacity: layer.opacity, source: new ol.source.ImageWMS({ url: o.url, params: mxn.util.merge({ LAYERS: o.layers || o.layer || '', STYLES: o.styles || '', FORMAT: o.format || 'image/png', TRANSPARENT: o.transparent !== false,
+				VERSION: o.version || '1.3.0' }, o.params || {}), crossOrigin: 'anonymous', attributions: o.attribution || undefined }) });
 		}
 		else if (layer.type === 'kml' || layer.type === 'gpx') {
 			h = new ol.layer.Vector({ opacity: layer.opacity, source: new ol.source.Vector({ url: o.url, format: layer.type === 'kml' ? new ol.format.KML() : new ol.format.GPX() }) });

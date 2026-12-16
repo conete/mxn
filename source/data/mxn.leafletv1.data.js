@@ -73,7 +73,8 @@ Mapstraction: {
 		var o = layer.options, map = this.maps[this.api];
 		if (layer.type === 'wms') {
 			var WMS = mxn.leafletCompat.wms();
-			var h = new WMS(o.url, { layers: o.layers || o.layer || '', format: o.format || 'image/png', transparent: true, opacity: layer.opacity, attribution: o.attribution || '' });
+			var h = new WMS(o.url, mxn.util.merge({ layers: o.layers || o.layer || '', styles: o.styles || '', format: o.format || 'image/png', transparent: o.transparent !== false,
+				version: o.version || '1.1.1', opacity: layer.opacity, attribution: o.attribution || '' }, o.params || {}));
 			h.addTo(map);
 			return h;
 		}

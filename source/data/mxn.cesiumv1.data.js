@@ -78,7 +78,7 @@ Mapstraction: {
 		var o = layer.options, v = this.maps[this.api];
 		if (layer.type === 'kml') { var k = Cesium.KmlDataSource.load(o.url, { camera: v.scene.camera, canvas: v.scene.canvas }); v.dataSources.add(k); return k; }
 		if (layer.type === 'wms') {
-			var l = v.imageryLayers.addImageryProvider(new Cesium.WebMapServiceImageryProvider({ url: o.url, layers: o.layers || o.layer || '', parameters: { transparent: true, format: 'image/png' } }));
+			var l = v.imageryLayers.addImageryProvider(new Cesium.WebMapServiceImageryProvider({ url: o.url, layers: o.layers || o.layer || '', parameters: mxn.util.merge({ transparent: o.transparent !== false, format: o.format || 'image/png', styles: o.styles || '' }, o.params || {}) }));
 			l.alpha = layer.opacity;
 			return l;
 		}

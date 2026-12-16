@@ -130,8 +130,10 @@ Mapstraction: {
 	dataNative: function (layer) {
 		var o = layer.options;
 		if (layer.type === 'wms') {
+			var extra = Object.keys(o.params || {}).map(function (k) { return '&' + encodeURIComponent(k) + '=' + encodeURIComponent(o.params[k]); }).join('');
 			var url = o.url + (o.url.indexOf('?') >= 0 ? '&' : '?') + 'service=WMS&request=GetMap&version=1.1.1&layers=' + encodeURIComponent(o.layers || o.layer || '') +
-				'&styles=&format=image/png&transparent=true&srs=EPSG:3857&width=256&height=256&bbox={bbox-epsg-3857}';
+				'&styles=' + encodeURIComponent(o.styles || '') + '&format=' + encodeURIComponent(o.format || 'image/png') + '&transparent=' + (o.transparent !== false) +
+				'&srs=EPSG:3857&width=256&height=256&bbox={bbox-epsg-3857}' + extra;
 			var id = 'mxn-data-' + layer.id;
 			return mxn.glUtil.add(this, { id: id, source: { type: 'raster', tiles: [url], tileSize: 256 },
 				layers: [{ id: id, type: 'raster', source: id, paint: { 'raster-opacity': layer.opacity } }] });

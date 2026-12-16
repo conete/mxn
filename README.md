@@ -11,13 +11,14 @@
   <a href="https://mxn.surge.sh"><b>🌐 mxn.surge.sh</b></a> ·
   <a href="https://mxn.surge.sh/examples/quickstart.html"><b>Demo</b></a> ·
   <a href="https://mxn.surge.sh/studio/index.html"><b>Studio</b></a> ·
+  <a href="https://mxn.surge.sh/data/index.html"><b>Data</b></a> ·
   <a href="https://mxn.surge.sh/#mapstraction"><b>The Mapstraction story</b></a> ·
   <a href="https://github.com/mapstraction/mxn">Original Mapstraction</a>
 </p>
 
 <p align="center">
   <img alt="BSD 3-Clause license" src="https://img.shields.io/badge/license-BSD--3--Clause-4f46e5">
-  <img alt="version" src="https://img.shields.io/badge/version-4.0.0-06b6d4">
+  <img alt="version" src="https://img.shields.io/badge/version-4.1.0-06b6d4">
   <img alt="providers" src="https://img.shields.io/badge/providers-40%20loadable-22c55e">
   <img alt="no dependencies" src="https://img.shields.io/badge/dependencies-0-0f766e">
 </p>
@@ -44,6 +45,7 @@ replaced it.
 | Website — features, providers, versions, discontinued services | https://mxn.surge.sh |
 | Demo — pick a provider, every map command as a button | https://mxn.surge.sh/examples/quickstart.html |
 | Studio — try every provider live, run the test suite, save API keys (encrypted) | https://mxn.surge.sh/studio/index.html |
+| Data — GeoServer, MapServer, QGIS Server, OGC API, ArcGIS, files: live samples with code | https://mxn.surge.sh/data/index.html |
 | The library (latest) | https://mxn.surge.sh/dist/mxn.min.js |
 | The library (this repository) | [`dist/mxn.min.js`](dist/mxn.min.js) |
 | Classic examples (2013) and ideLab demos | https://mxn.surge.sh/examples/index.html |
@@ -85,7 +87,7 @@ development stopped in 2014. mxn 4 is the next major version: it keeps the 2.x/3
 | Engines | Google v2/v3, Bing 6/7, OpenLayers 2, Leaflet 0.x, Yahoo, CloudMade … | Leaflet 1.9 & 2.0, OpenLayers 10, MapLibre 5 & 6, Mapbox GL 3, MapTiler, TomTom, ArcGIS 4.x & 5.x, Google, Azure Maps, HERE 3.2, Apple MapKit 5 & 6, CesiumJS, OneMap, plus the legacy ones |
 | Versions | one implementation per provider | versioned implementations `<engine>v<major>` that inherit each other (`esriv5` → `esriv4`, `leafletv2` → `leafletv1`) |
 | Loading | script tags you add yourself | `mxn.load()` fetches the SDK (classic, ES-module or callback), CSS and keys; offline bundles |
-| Data | markers, polylines, KML/GeoRSS | data layers: GeoJSON, WFS, ArcGIS feature services, OpenStreetMap (Overpass), CSV, WMS, XYZ, KML — SQL `where` queries, select, filter, style, label, classify, heat maps, buffers, spatial queries |
+| Data | markers, polylines, KML/GeoRSS | data layers: GeoJSON, WFS 1.0–2.0 (GeoJSON or GML), OGC API – Features, ArcGIS feature services, OpenStreetMap (Overpass), CSV, WMS, XYZ, KML — SQL `where` queries, select, filter, style, label, classify, heat maps, buffers, spatial queries |
 | Services | geocoder per provider | geocoding, reverse geocoding and routing with each provider's own services, or Nominatim / OSRM on open maps |
 | Tools | — | 60 map commands (navigation, basemaps, controls, drawing & measuring, bookmarks, PNG/PDF export, rotation & 3D) with JSON schemas and LLM tool definitions |
 | Keys | in your page source | `mxn.keys` — saved **encrypted** (AES-GCM-256, non-extractable key) in the browser, or a git-ignored `mxn.keys.js` |
@@ -96,6 +98,32 @@ development stopped in 2014. mxn 4 is the next major version: it keeps the 2.x/3
 | Discontinued services | silently broken | kept for reference: Google v2, Bing v6, Nokia/Ovi, Yahoo, CloudMade, Mapzen, OpenSpace, MapQuest Open … — mxn says since when and what replaced them |
 
 Full list: [the website](https://mxn.surge.sh/#new).
+
+## Your data, any server
+
+`map.addData()` loads open standards from any server, not only Esri's — and the result can be queried with SQL,
+selected, filtered, styled, labelled and classified the same way on every map:
+
+| Source | Servers | `type` |
+|---|---|---|
+| OGC WFS 1.0 / 1.1 / 2.0 (GeoJSON or GML 2/3/3.2, axis order handled) | GeoServer, MapServer, QGIS Server, deegree, ArcGIS Server, GeoNode | `wfs` (`server: 'geoserver' \| 'mapserver' \| 'qgis' \| 'deegree'`) |
+| OGC API – Features | GeoServer, pygeoapi, QGIS Server `/wfs3`, MapServer 8, ldproxy | `ogcapi` |
+| OGC WMS 1.1 / 1.3 (vendor params such as `CQL_FILTER`, `TIME`) | any WMS; as an overlay or an opaque basemap | `wms` |
+| XYZ / WMTS REST tiles | GeoWebCache, MapProxy, TileServer GL … | `xyz` |
+| GeoJSON, CSV, GML, KML files and feeds | any web server, S3, a CDN, `file://` | `geojson`, `csv`, `gml`, `kml` |
+| ArcGIS feature / map services | ArcGIS Server, ArcGIS Online | `featureservice`, `mapservice` |
+| OpenStreetMap | Overpass API | `overpass` |
+
+```js
+map.addData({ type: 'wfs', url: 'https://example.org/geoserver/wfs', typeName: 'topp:states', server: 'geoserver' })
+   .ready.then(function (l) { l.select('PERSONS > 10000000'); l.setLabel('STATE_ABBR'); });
+map.addData({ type: 'ogcapi', url: 'https://demo.pygeoapi.io/master/collections/lakes' });
+map.addData({ type: 'wms', url: 'https://example.org/cgi-bin/mapserv?map=/maps/world.map', layers: 'countries' });
+```
+
+Intranet servers work offline too: copy `dist/` and `vendor/` (the open-source SDKs) to your server, set
+`mxn.config.vendorBase`, load with `{ offline: true }` and use `map.setBasemap('offline')` or your own WMS as the base.
+Live samples for every server, with copy buttons: <https://mxn.surge.sh/data/index.html>.
 
 ## Providers
 
