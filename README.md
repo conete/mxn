@@ -18,7 +18,7 @@
 
 <p align="center">
   <img alt="BSD 3-Clause license" src="https://img.shields.io/badge/license-BSD--3--Clause-4f46e5">
-  <img alt="version" src="https://img.shields.io/badge/version-4.1.0-06b6d4">
+  <img alt="version" src="https://img.shields.io/badge/version-4.0.0-06b6d4">
   <img alt="providers" src="https://img.shields.io/badge/providers-40%20loadable-22c55e">
   <img alt="no dependencies" src="https://img.shields.io/badge/dependencies-0-0f766e">
 </p>
@@ -121,6 +121,11 @@ map.addData({ type: 'ogcapi', url: 'https://demo.pygeoapi.io/master/collections/
 map.addData({ type: 'wms', url: 'https://example.org/cgi-bin/mapserv?map=/maps/world.map', layers: 'countries' });
 ```
 
+**Editing:** `layer.addFeature()`, `moveFeature()`, `shiftFeature()`, `deleteFeature()` on any map; `layer.save()` writes ArcGIS
+feature services (applyEdits) and WFS layers (WFS-T Transaction, `{ dryRun: true }` to see it first).
+`layer.startEditing({ widget: true, add: 'point' })` adds click-to-add points everywhere plus the SDK's own tools: the ArcGIS
+Editor widget, the Leaflet-Geoman toolbar, OpenLayers' Modify / Translate interactions.
+
 Intranet servers work offline too: copy `dist/` and `vendor/` (the open-source SDKs) to your server, set
 `mxn.config.vendorBase`, load with `{ offline: true }` and use `map.setBasemap('offline')` or your own WMS as the base.
 Live samples for every server, with copy buttons: <https://mxn.surge.sh/data/index.html>.
@@ -153,7 +158,7 @@ mxn.commands.execute(map, 'setBasemap("satellite")');               // parsed, n
 
 ```
 dist/mxn.min.js     the library in one file: loader, registry, core, data layers, commands, geocoding, routing and the
-                    13 modern engine implementations (349 KB, 89 KB gzip); legacy providers load from source/ on demand
+                    13 modern engine implementations (373 KB, 96 KB gzip); legacy providers load from source/ on demand
 source/             the sources
   mxn.js            namespace, invoker, events, loader, encrypted keys
   mxn.libs.js       provider & version registry (mxn.libs.json is generated from it)

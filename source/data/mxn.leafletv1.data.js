@@ -44,10 +44,39 @@ Mapstraction: {
 						{ permanent: true, direction: f.geometry.type === 'Point' ? 'top' : 'center', className: 'mxn-label', offset: [0, f.geometry.type === 'Point' ? -6 : 0] });
 				}
 				l.on('click', function (e) { layer._clicked(f, new mxn.LatLonPoint(e.latlng.lat, e.latlng.lng)); });
+				// edited with the Leaflet-Geoman toolbar: geometry back into the mxn feature
+				l.on('pm:edit pm:dragend', function () { layer._geometryEdited(f, l.toGeoJSON().geometry); });
+				l.on('pm:remove', function () { layer.deleteFeature(f); });
 			}
 		});
 		if (layer.visible && layer.inZoomRange()) { g.addTo(map); }
 		return g;
+	},
+
+	/** the Leaflet-Geoman toolbar (MIT, loaded on demand) on this layer: draw, move, edit vertices, delete */
+	dataEditWidget: function (layer, on, opts) {
+		var map = this.maps[this.api];
+		if (!on) {
+			if (map.pm) { map.pm.removeControls(); map.pm.disableGlobalEditMode(); map.pm.disableGlobalDragMode(); map.pm.disableGlobalRemovalMode(); }
+			if (layer._pmCreate) { map.off('pm:create', layer._pmCreate); layer._pmCreate = null; }
+			return true;
+		}
+		if (L.version && !/^1\./.test(L.version)) { return false; }   // Geoman needs Leaflet 1.x
+		var base = (mxn.config.geomanBase || 'https://cdn.jsdelivr.net/npm/@geoman-io/leaflet-geoman-free@2.20.9/dist/');
+		mxn.util.loadStyle(base + 'leaflet-geoman.css');
+		var ready = map.pm ? Promise.resolve() : mxn.util.loadScript(base + 'leaflet-geoman.min.js').then(function () { if (!map.pm && L.PM) { L.PM.reInitLayer(map); } });
+		return ready.then(function () {
+			var g = opts.geometry || 'all';
+			map.pm.addControls({ position: 'topleft', drawCircle: false, drawCircleMarker: false, drawText: false, drawRectangle: false, cutPolygon: false, rotateMode: false,
+				drawMarker: g === 'all' || g === 'point', drawPolyline: g === 'all' || g === 'line', drawPolygon: g === 'all' || g === 'polygon' });
+			layer._pmCreate = function (e) {
+				var gj = e.layer.toGeoJSON();
+				map.removeLayer(e.layer);
+				layer.addFeature(gj, mxn.util.merge({}, opts.properties || {}));
+			};
+			map.on('pm:create', layer._pmCreate);
+			return true;
+		});
 	},
 
 	dataVisible: function (layer, on) {

@@ -219,6 +219,49 @@ Mapstraction: {
 		});
 	},
 
+	/** edits on a server-drawn FeatureLayer go to the server at once (FeatureLayer.applyEdits) */
+	dataNativeEdit: function (layer, edits) {
+		var E = mxn.esri, h = layer.handle;
+		if (!h || !h.applyEdits) { return Promise.reject(mxn.ProviderError('This ArcGIS layer cannot be edited', 'unsupported')); }
+		var oid = h.objectIdField;
+		var graphic = function (f, withId) {
+			var a = {};
+			Object.keys(f.properties || {}).forEach(function (k) { if (k.indexOf('__mxn') !== 0 && (withId || k !== oid)) { a[k] = f.properties[k]; } });
+			if (withId) { a[oid] = Number(f.__mxnId); }
+			var g = mxn.data.esriJSONGeometry(f.geometry);
+			g.type = f.geometry.type === 'Point' ? 'point' : (/Polygon/.test(f.geometry.type) ? 'polygon' : (/Line/.test(f.geometry.type) ? 'polyline' : 'multipoint'));
+			return new E.Graphic({ geometry: g, attributes: a });
+		};
+		return h.applyEdits({
+			addFeatures: (edits.adds || []).map(function (f) { return graphic(f, false); }),
+			updateFeatures: (edits.updates || []).map(function (f) { return graphic(f, true); }),
+			deleteFeatures: (edits.deletes || []).map(function (f) { return { objectId: Number(f.__mxnId) }; })
+		}).then(function (r) {
+			var bad = [].concat(r.addFeatureResults || [], r.updateFeatureResults || [], r.deleteFeatureResults || []).filter(function (x) { return x.error; });
+			if (bad.length) { throw new Error('ArcGIS: ' + bad[0].error.message); }
+			(edits.adds || []).forEach(function (f, i) { var x = r.addFeatureResults[i]; if (x) { f.__mxnId = String(x.objectId); f.properties[oid] = x.objectId; } });
+			return { adds: edits.adds || [], response: r };
+		});
+	},
+
+	/** the ArcGIS Editor widget for a server-drawn feature layer (create, move, reshape, attributes, delete) */
+	dataEditWidget: function (layer, on) {
+		var view = this.maps[this.api];
+		if (!on) {
+			if (layer._esriEditor) { view.ui.remove(layer._esriEditor); layer._esriEditor.destroy(); layer._esriEditor = null; }
+			return true;
+		}
+		if (!layer.native || !layer.handle || !layer.handle.applyEdits) { return false; }
+		var load = window.$arcgis && window.$arcgis.import ? window.$arcgis.import(['esri/widgets/Editor']) :
+			new Promise(function (resolve) { window.require(['esri/widgets/Editor'], function (Ed) { resolve([Ed]); }); });
+		return load.then(function (mods) {
+			var Editor = mods[0]['default'] || mods[0];
+			layer._esriEditor = new Editor({ view: view, layerInfos: [{ layer: layer.handle }] });
+			view.ui.add(layer._esriEditor, 'top-right');
+			return true;
+		});
+	},
+
 	dataNativeZoomTo: function (layer) {
 		var h = layer.handle, view = this.maps[this.api];
 		if (h && h.queryExtent) {

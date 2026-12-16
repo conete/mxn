@@ -39,6 +39,27 @@ function olStyle(layer, f, olf) {
 mxn.register('openlayersv10', {
 Mapstraction: {
 
+	/** OpenLayers' own editing interactions on this layer: drag points / vertices (Modify), drag whole features (Translate, Alt) */
+	dataEditWidget: function (layer, on) {
+		var map = this.maps[this.api];
+		if (layer._olEdit) { layer._olEdit.forEach(function (i) { map.removeInteraction(i); }); layer._olEdit = null; }
+		if (!on) { return true; }
+		if (!layer.handle) { return false; }
+		var src = layer.handle.getSource(), fmt = new ol.format.GeoJSON();
+		var back = function (e) {
+			e.features.forEach(function (of) {
+				if (of.mxnFeature) { layer._geometryEdited(of.mxnFeature, fmt.writeGeometryObject(of.getGeometry(), { featureProjection: 'EPSG:3857' })); }
+			});
+		};
+		var modify = new ol.interaction.Modify({ source: src });
+		modify.on('modifyend', back);
+		var translate = new ol.interaction.Translate({ layers: [layer.handle], condition: ol.events.condition.altKeyOnly });
+		translate.on('translateend', back);
+		layer._olEdit = [modify, translate, new ol.interaction.Snap({ source: src })];
+		layer._olEdit.forEach(function (i) { map.addInteraction(i); });
+		return true;
+	},
+
 	dataDraw: function (layer) {
 		var map = this.maps[this.api];
 		var fmt = new ol.format.GeoJSON();

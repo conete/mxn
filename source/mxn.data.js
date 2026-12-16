@@ -815,7 +815,8 @@ var DataLayer = mxn.DataLayer = function (map, o) {
 	this.classes = null;
 	this.handle = null;
 	this.native = false;
-	mxn.addEvents(this, ['loaded', 'changed', 'selectionChanged', 'featureClick']);
+	this.edits = { adds: [], updates: {}, deletes: [] };
+	mxn.addEvents(this, ['loaded', 'changed', 'selectionChanged', 'featureClick', 'edited', 'saved']);
 };
 
 DataLayer.prototype = {
@@ -1218,6 +1219,148 @@ DataLayer.prototype = {
 		}) };
 	},
 
+	// ------------------------------------------------------------------------------------------- editing
+	// Layers held in the browser (GeoJSON, WFS, OGC API, CSV, a feature service loaded as data) are edited locally and
+	// written back with save(): applyEdits for ArcGIS feature services, a WFS-T Transaction for WFS. Server-drawn ArcGIS
+	// layers (featureservice on ArcGIS) are edited on the server straight away. Every call returns a Promise.
+
+	/** the feature with this id (or the feature itself) */
+	getFeature: function (idOrFeature) {
+		if (idOrFeature && typeof idOrFeature === 'object') { return idOrFeature; }
+		var id = String(idOrFeature);
+		return this.features.features.filter(function (f) { return f.__mxnId === id; })[0] || null;
+	},
+
+	/** adds a feature: a GeoJSON Feature, a geometry, an mxn.LatLonPoint or {lat, lon, properties} */
+	addFeature: function (f, properties) {
+		f = toFeature(f, properties);
+		if (this.native) { return this._nativeEdit({ adds: [f] }).then(function (r) { return r.adds && r.adds[0] || f; }); }
+		editSeq += 1;
+		f.__mxnId = 'new' + editSeq;
+		f.__mxnNew = true;
+		this.features.features.push(f);
+		this.edits.adds.push(f);
+		this.redraw();
+		this.edited.fire({ layer: this, action: 'add', feature: f });
+		return Promise.resolve(f);
+	},
+
+	/** replaces geometry and / or properties: updateFeature(id, { geometry, properties }) (properties are merged) */
+	updateFeature: function (idOrFeature, change, quiet) {
+		var f = this.getFeature(idOrFeature);
+		if (!f) { return Promise.reject(new Error('No feature ' + idOrFeature + ' in ' + this.name)); }
+		if (change.geometry) { f.geometry = change.geometry; }
+		if (change.properties) { mxn.util.merge(f.properties, change.properties); }
+		if (this.native) { return this._nativeEdit({ updates: [f] }).then(function () { return f; }); }
+		if (!f.__mxnNew) { this.edits.updates[f.__mxnId] = f; }
+		if (!quiet) { this.redraw(); }
+		this.edited.fire({ layer: this, action: 'update', feature: f });
+		return Promise.resolve(f);
+	},
+
+	/** moves a point feature to a position */
+	moveFeature: function (idOrFeature, lat, lon) {
+		if (lat && typeof lat === 'object') { lon = lat.lon; lat = lat.lat; }
+		return this.updateFeature(idOrFeature, { geometry: { type: 'Point', coordinates: [Number(lon), Number(lat)] } });
+	},
+
+	/** shifts any feature by degrees of latitude / longitude */
+	shiftFeature: function (idOrFeature, dLat, dLon) {
+		var f = this.getFeature(idOrFeature);
+		if (!f) { return Promise.reject(new Error('No feature ' + idOrFeature + ' in ' + this.name)); }
+		var shift = function (c) { return typeof c[0] === 'number' ? [c[0] + dLon, c[1] + dLat].concat(c.slice(2)) : c.map(shift); };
+		return this.updateFeature(f, { geometry: { type: f.geometry.type, coordinates: shift(f.geometry.coordinates) } });
+	},
+
+	deleteFeature: function (idOrFeature) {
+		var f = this.getFeature(idOrFeature);
+		if (!f) { return Promise.reject(new Error('No feature ' + idOrFeature + ' in ' + this.name)); }
+		if (this.native) { return this._nativeEdit({ deletes: [f] }).then(function () { return f; }); }
+		this.features.features = this.features.features.filter(function (x) { return x !== f; });
+		delete this.selection[f.__mxnId];
+		if (f.__mxnNew) { this.edits.adds = this.edits.adds.filter(function (x) { return x !== f; }); }
+		else { delete this.edits.updates[f.__mxnId]; this.edits.deletes.push(f); }
+		this.redraw();
+		this.edited.fire({ layer: this, action: 'delete', feature: f });
+		return Promise.resolve(f);
+	},
+
+	/** number of unsaved changes */
+	pendingEdits: function () {
+		return this.edits.adds.length + Object.keys(this.edits.updates).length + this.edits.deletes.length;
+	},
+
+	/** features of a server-drawn layer (a native ArcGIS feature layer), or the ones in the browser */
+	loadFeatures: function (where) {
+		if (this.native) { return this.query(where || '1=1'); }
+		return Promise.resolve(where ? this.features.features.filter(mxn.where.compile(where)) : this.features.features.slice());
+	},
+
+	/**
+	 * Writes the pending edits to the server: ArcGIS applyEdits (feature services) or a WFS-T Transaction (WFS).
+	 * opts.dryRun: true resolves with the request instead of sending it. Resolves {added, updated, deleted, request, response}.
+	 */
+	save: function (opts) {
+		opts = opts || {};
+		var me = this, e = this.edits, o = this.options;
+		if (this.native) { return Promise.resolve({ added: 0, updated: 0, deleted: 0, note: 'saved as you edit' }); }
+		if (!this.pendingEdits()) { return Promise.resolve({ added: 0, updated: 0, deleted: 0 }); }
+		var updates = Object.keys(e.updates).map(function (k) { return e.updates[k]; });
+		var job = this.type === 'featureservice' ? saveFeatureService(this, e.adds, updates, e.deletes, opts) :
+			this.type === 'wfs' ? saveWFS(this, e.adds, updates, e.deletes, opts) :
+			Promise.reject(new Error('A ' + this.type + ' layer has no server to save to: use layer.toGeoJSON() to keep the edits'));
+		return job.then(function (r) {
+			if (!opts.dryRun) {
+				(r.ids || []).forEach(function (id, i) { var f = e.adds[i]; if (f && id !== undefined) { f.id = id; f.__mxnId = String(id); delete f.__mxnNew; } });
+				me.edits = { adds: [], updates: {}, deletes: [] };
+				me.saved.fire({ layer: me, result: r });
+			}
+			return r;
+		});
+	},
+
+	/**
+	 * Interactive editing. opts: { add: 'point' (click the map to add points), widget: true (the SDK's own editing tools:
+	 * ArcGIS Editor, Leaflet-Geoman, OpenLayers draw/modify), properties: {...} for new features }
+	 */
+	startEditing: function (opts) {
+		opts = opts || {};
+		var me = this, ms = this.map;
+		this.stopEditing();
+		this.editing = opts;
+		if (opts.add) {
+			this._editClick = function (ev, src, args) {
+				if (me._editIgnore) { return; }
+				var loc = args && args.location;
+				if (loc) { me.addFeature({ lat: loc.lat, lon: loc.lon }, mxn.util.merge({}, opts.properties || {})); }
+			};
+			ms.click.addHandler(this._editClick);
+		}
+		var widget = opts.widget ? ms.providerHook('dataEditWidget', [this, true, opts], false) : false;
+		return Promise.resolve(widget).then(function (w) { me.editWidget = w || null; return !!w; });
+	},
+
+	stopEditing: function () {
+		if (this._editClick) { this.map.click.removeHandler(this._editClick); this._editClick = null; }
+		if (this.editWidget) { this.map.providerHook('dataEditWidget', [this, false, this.editing || {}], false); this.editWidget = null; }
+		this.editing = null;
+	},
+
+	/** a server-drawn layer: send the change to the server now */
+	_nativeEdit: function (edits) {
+		var me = this;
+		if (!this.map.invoker.has('dataNativeEdit')) { return Promise.reject(mxn.ProviderError(this.map.api + ' cannot edit this layer', 'unsupported')); }
+		return Promise.resolve(this.map.invoker.go('dataNativeEdit', [this, edits])).then(function (r) {
+			['adds', 'updates', 'deletes'].forEach(function (k) { (edits[k] || []).forEach(function (f) { me.edited.fire({ layer: me, action: k.slice(0, -1).replace('adde', 'add'), feature: f }); }); });
+			return r || {};
+		});
+	},
+
+	/** providers call this when their own editing tools changed a geometry (already drawn: no redraw) */
+	_geometryEdited: function (f, geometry) {
+		return this.updateFeature(f, { geometry: geometry }, true);
+	},
+
 	/** used by providers when the user clicks a feature */
 	_clicked: function (f, latlon) {
 		this.featureClick.fire({ layer: this, feature: f, location: latlon });
@@ -1226,6 +1369,141 @@ DataLayer.prototype = {
 		}
 	}
 };
+
+// ------------------------------------------------------------------------------------------------- saving edits
+var editSeq = 0;
+
+function toFeature(f, properties) {
+	if (f instanceof mxn.LatLonPoint || (f && typeof f.lat === 'number' && typeof f.lon === 'number' && !f.type)) {
+		return { type: 'Feature', geometry: { type: 'Point', coordinates: [f.lon, f.lat] }, properties: mxn.util.merge(mxn.util.merge({}, f.properties || {}), properties || {}) };
+	}
+	if (f && f.type === 'Feature') { f.properties = mxn.util.merge(f.properties || {}, properties || {}); return f; }
+	if (f && f.type && f.coordinates) { return { type: 'Feature', geometry: f, properties: properties || {} }; }
+	throw new Error('addFeature needs a GeoJSON feature, a geometry or {lat, lon}');
+}
+
+function cleanProps(f, drop) {
+	var p = {};
+	Object.keys(f.properties || {}).forEach(function (k) { if (k.indexOf('__mxn') !== 0 && (!drop || drop.indexOf(k) < 0)) { p[k] = f.properties[k]; } });
+	return p;
+}
+
+/** GeoJSON geometry -> ArcGIS JSON geometry (WGS84) */
+function esriJSONGeometry(g) {
+	var sr = { wkid: 4326 };
+	switch (g.type) {
+		case 'Point': return { x: g.coordinates[0], y: g.coordinates[1], spatialReference: sr };
+		case 'MultiPoint': return { points: g.coordinates, spatialReference: sr };
+		case 'LineString': return { paths: [g.coordinates], spatialReference: sr };
+		case 'MultiLineString': return { paths: g.coordinates, spatialReference: sr };
+		case 'Polygon': return { rings: g.coordinates, spatialReference: sr };
+		case 'MultiPolygon': return { rings: [].concat.apply([], g.coordinates), spatialReference: sr };
+	}
+	throw new Error('Cannot save a ' + g.type + ' to ArcGIS');
+}
+mxn.data.esriJSONGeometry = esriJSONGeometry;
+
+/** ArcGIS feature service: POST .../FeatureServer/0/applyEdits */
+function saveFeatureService(layer, adds, updates, deletes, opts) {
+	var base = String(layer.options.url).replace(/\/+$/, '').replace(/\/query$/, '');
+	if (!/\/(FeatureServer|MapServer)\/\d+$/i.test(base)) { base += '/0'; }
+	var sample = (layer.features.features[0] || {}).properties || {};
+	var oid = layer.esriOid || layer.options.objectIdField || Object.keys(sample).filter(function (k) { return /^(objectid|fid|oid)$/i.test(k); })[0] || 'OBJECTID';
+	var idOf = function (f) { return f.properties[oid] !== undefined ? f.properties[oid] : f.id; };
+	// editor-tracking and system fields are read-only on the server
+	var SYSTEM = /^(objectid|fid|oid|globalid|created_user|created_date|last_edited_user|last_edited_date|creator|creationdate|editor|editdate|shape__\w+|shape_\w+)$/i;
+	var attrs = function (f) { var p = cleanProps(f); Object.keys(p).forEach(function (k) { if (SYSTEM.test(k)) { delete p[k]; } }); return p; };
+	var body = {
+		f: 'json', rollbackOnFailure: 'true',
+		adds: JSON.stringify(adds.map(function (f) { return { geometry: esriJSONGeometry(f.geometry), attributes: attrs(f) }; })),
+		updates: JSON.stringify(updates.map(function (f) {
+			var a = layer.options.saveProperties ? attrs(f) : {};
+			a[oid] = idOf(f);
+			return { geometry: esriJSONGeometry(f.geometry), attributes: a };
+		})),
+		deletes: deletes.map(idOf).join(',')
+	};
+	var token = mxn.keys.get('esri');
+	if (token) { body.token = token; }
+	var form = Object.keys(body).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(body[k]); }).join('&');
+	var request = { url: base + '/applyEdits', method: 'POST', body: form };
+	if (opts.dryRun) { return Promise.resolve({ request: request, added: adds.length, updated: updates.length, deleted: deletes.length, dryRun: true }); }
+	return fetch(request.url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form })
+		.then(function (r) { return r.json(); })
+		.then(function (res) {
+			if (res.error) { throw new Error('ArcGIS applyEdits: ' + (res.error.message || JSON.stringify(res.error))); }
+			var bad = [].concat(res.addResults || [], res.updateResults || [], res.deleteResults || []).filter(function (x) { return !x.success; });
+			if (bad.length) { throw new Error('ArcGIS applyEdits: ' + (bad[0].error && bad[0].error.description || 'edit refused')); }
+			return { added: (res.addResults || []).length, updated: (res.updateResults || []).length, deleted: (res.deleteResults || []).length,
+				ids: (res.addResults || []).map(function (x) { return x.objectId; }), request: request, response: res };
+		});
+}
+
+/** WFS-T 1.1 / 2.0 Transaction (GeoServer, MapServer with TinyOWS, QGIS Server, deegree ...) */
+function saveWFS(layer, adds, updates, deletes, opts) {
+	var o = layer.options, v2 = /^2/.test(o.version || '2.0.0');
+	var typeName = o.typeName || o.typeNames || o.layer || '';
+	var prefix = typeName.indexOf(':') > 0 ? typeName.split(':')[0] : 'feature';
+	var local = typeName.indexOf(':') > 0 ? typeName.split(':')[1] : typeName;
+	var ns = o.featureNS || 'http://' + prefix;   // GeoServer: the workspace namespace URI (see the layer's DescribeFeatureType)
+	var geomName = o.geometryName || 'the_geom';
+	var GML = v2 ? 'http://www.opengis.net/gml/3.2' : 'http://www.opengis.net/gml';
+	var WFS = v2 ? 'http://www.opengis.net/wfs/2.0' : 'http://www.opengis.net/wfs';
+	var FES = v2 ? 'http://www.opengis.net/fes/2.0' : 'http://www.opengis.net/ogc';
+	var x = function (t) { return String(t).replace(/[<&>"']/g, function (c) { return { '<': '&lt;', '&': '&amp;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]; }); };
+	var pos = function (c) { return c[1] + ' ' + c[0]; };   // EPSG:4326 as urn: lat lon
+	var list = function (cs) { return cs.map(pos).join(' '); };
+	var srs = 'urn:ogc:def:crs:EPSG::4326';
+	var ring = function (r) { return '<gml:LinearRing><gml:posList>' + list(r) + '</gml:posList></gml:LinearRing>'; };
+	var poly = function (rs) { return '<gml:Polygon srsName="' + srs + '"><gml:exterior>' + ring(rs[0]) + '</gml:exterior>' + rs.slice(1).map(function (r) { return '<gml:interior>' + ring(r) + '</gml:interior>'; }).join('') + '</gml:Polygon>'; };
+	var gml = function (g) {
+		switch (g.type) {
+			case 'Point': return '<gml:Point srsName="' + srs + '"><gml:pos>' + pos(g.coordinates) + '</gml:pos></gml:Point>';
+			case 'LineString': return '<gml:LineString srsName="' + srs + '"><gml:posList>' + list(g.coordinates) + '</gml:posList></gml:LineString>';
+			case 'Polygon': return poly(g.coordinates);
+			case 'MultiPoint': return '<gml:MultiPoint srsName="' + srs + '">' + g.coordinates.map(function (c) { return '<gml:pointMember><gml:Point><gml:pos>' + pos(c) + '</gml:pos></gml:Point></gml:pointMember>'; }).join('') + '</gml:MultiPoint>';
+			case 'MultiLineString': return '<gml:MultiCurve srsName="' + srs + '">' + g.coordinates.map(function (l) { return '<gml:curveMember><gml:LineString><gml:posList>' + list(l) + '</gml:posList></gml:LineString></gml:curveMember>'; }).join('') + '</gml:MultiCurve>';
+			case 'MultiPolygon': return '<gml:MultiSurface srsName="' + srs + '">' + g.coordinates.map(function (p) { return '<gml:surfaceMember>' + poly(p) + '</gml:surfaceMember>'; }).join('') + '</gml:MultiSurface>';
+		}
+		throw new Error('Cannot save a ' + g.type + ' to WFS');
+	};
+	var fid = function (f) { return f.id !== undefined ? f.id : f.__mxnId; };
+	var filter = function (f) {
+		return '<fes:Filter>' + (v2 ? '<fes:ResourceId rid="' + x(fid(f)) + '"/>' : '<ogc:FeatureId fid="' + x(fid(f)) + '"/>') + '</fes:Filter>';
+	};
+	var props = function (f) { var p = cleanProps(f); return Object.keys(p).filter(function (k) { return p[k] !== null && typeof p[k] !== 'object'; }); };
+	var xml = '<?xml version="1.0" encoding="UTF-8"?>\n<wfs:Transaction service="WFS" version="' + (v2 ? '2.0.0' : '1.1.0') + '" xmlns:wfs="' + WFS + '" xmlns:gml="' + GML +
+		'" xmlns:fes="' + FES + '" xmlns:ogc="' + FES + '" xmlns:' + prefix + '="' + x(ns) + '">\n';
+	if (adds.length) {
+		xml += '<wfs:Insert>\n' + adds.map(function (f) {
+			var p = cleanProps(f);
+			return '<' + prefix + ':' + local + '><' + prefix + ':' + geomName + '>' + gml(f.geometry) + '</' + prefix + ':' + geomName + '>' +
+				props(f).map(function (k) { return '<' + prefix + ':' + k + '>' + x(p[k]) + '</' + prefix + ':' + k + '>'; }).join('') + '</' + prefix + ':' + local + '>';
+		}).join('\n') + '\n</wfs:Insert>\n';
+	}
+	var V = v2 ? 'wfs:ValueReference' : 'wfs:Name';
+	updates.forEach(function (f) {
+		var p = cleanProps(f);
+		xml += '<wfs:Update typeName' + (v2 ? 's' : '') + '="' + x(typeName) + '">' +
+			'<wfs:Property><' + V + '>' + geomName + '</' + V + '><wfs:Value>' + gml(f.geometry) + '</wfs:Value></wfs:Property>' +
+			(o.saveProperties ? props(f).map(function (k) { return '<wfs:Property><' + V + '>' + x(k) + '</' + V + '><wfs:Value>' + x(p[k]) + '</wfs:Value></wfs:Property>'; }).join('') : '') +
+			filter(f) + '</wfs:Update>\n';
+	});
+	deletes.forEach(function (f) { xml += '<wfs:Delete typeName' + (v2 ? 's' : '') + '="' + x(typeName) + '">' + filter(f) + '</wfs:Delete>\n'; });
+	xml += '</wfs:Transaction>';
+	var url = (o.transactionUrl || String(o.url)).split('?')[0];
+	var request = { url: url, method: 'POST', body: xml };
+	if (opts.dryRun) { return Promise.resolve({ request: request, added: adds.length, updated: updates.length, deleted: deletes.length, dryRun: true }); }
+	return fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/xml' }, body: xml }).then(function (r) { return r.text(); }).then(function (t) {
+		if (/Exception/.test(t.slice(0, 800))) {
+			var m = t.match(/<(?:\w+:)?ExceptionText[^>]*>([\s\S]*?)<\//);
+			throw new Error('WFS-T: ' + (m ? m[1].trim() : 'the server refused the transaction'));
+		}
+		var n = function (tag) { var m = t.match(new RegExp('<(?:\\w+:)?' + tag + '>(\\d+)<')); return m ? Number(m[1]) : 0; };
+		var ids = (t.match(/(?:fid|rid)="([^"]+)"/g) || []).map(function (a) { return a.replace(/^.*="|"$/g, ''); });
+		return { added: n('totalInserted'), updated: n('totalUpdated'), deleted: n('totalDeleted'), ids: ids, request: request, response: t };
+	});
+}
 
 // generic renderer: mxn Markers and Polylines (works on every provider)
 function genericClear(layer) {
