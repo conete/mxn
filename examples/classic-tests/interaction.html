@@ -1,0 +1,79 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+    <title>Examples-Adding OpenLayers Features</title>
+
+    <script src="../../source/mxn.js" type="text/javascript"></script>
+    <script src="../../source/mxn.core.js" type="text/javascript"></script>
+    <script src="../../source/mxn.interactive.impl.js" type="text/javascript"></script>
+    <script src="../../source/mxn.openlayersv2.core.js" type="text/javascript"></script>
+    <script src="../../source/mxn.openlayersv2.interactive.impl.js" type="text/javascript"></script>     
+    <script src='http://openlayers.org/api/OpenLayers.js'></script>     
+    <link rel=StyleSheet href="css/core.css" type="text/css"> 
+
+</head>
+<body>
+            <h1>Mapstraction Examples-Adding OpenLayers Features</h1>
+            <div id="mapstraction" style="position:relative;  height: 400px; width:600px; float:left;"></div>
+            <script type="text/javascript">
+            // initialise the map with your choice of API
+            var mapstraction = new mxn.MapstractionInteractive('mapstraction','openlayersv2');
+            mapstraction.addLargeControls();
+            mapstraction.setCenterAndZoom(new mxn.LatLonPoint(40, -3),5);
+            mapstraction.click.addHandler(function(type,map,location){alert(location.location)})
+            
+            var marker = new mxn.Marker(new mxn.LatLonPoint(40,-3));
+            marker.setInfoBubble("aaaa");
+            mapstraction.addMarker(marker);
+            //Adding map events
+            mapstraction.markerAdded.addHandler(function(event,map,marker){
+              alert('Marker added at: '+marker.marker.location.lat+' , '+marker.marker.location.lon)})
+           mapstraction.polylineAdded.addHandler(function(event,map,polyline){
+              
+              alert('Polyline added: it has '+polyline.polyline.points.length+' vertices')})
+           
+            </script> 
+        <div class="" style="float:left; margin-left:30px;">
+	<script type="text/javascript" charset="utf-8">
+
+			getCenter = function() {
+				var center = mapstraction.getCenter();
+				alert(center.lat + " " + center.lon);
+			}
+			alertBounds = function() { 
+				var bounds = mapstraction.getBounds();
+				var sw = bounds.getSouthWest();
+				var ne = bounds.getNorthEast();
+				alert(sw.lat + " " + sw.lon + " " + ne.lat + " " + ne.lon);
+			}
+
+</script> 
+<h2>Demo Functions</h2>
+<table>
+<tr><td>
+<ul>
+  <li><a href="javascript:mapstraction.setBounds( new mxn.BoundingBox(51.9,-4.3,52.25,-3.75) );">click me to set bounds</a></li>
+  <li><a href="javascript:alertBounds();">click me to get bounds</a> </li>
+  <li><a href="javascript:mapstraction.setZoom( mapstraction.getZoom()-1 );">click me to decrement zoom</a></li>
+  <li><a href="javascript:mapstraction.setZoom( mapstraction.getZoom()+1 );">click me to increment zoom</a></li>
+  <li><a href="javascript:alert('zoom is ' + mapstraction.getZoom());">click me to get zoom</a></li>
+  <li><a href="javascript:getCenter();">click me to getCenter</a></li>
+  <li><a href="javascript:mapstraction.setCenter(new mxn.LatLonPoint(52,0));">click me to setCenter</a></li>
+  <li><a href="javascript:mapstraction.setCenter(new mxn.LatLonPoint(38.404196,-123.008194), {pan: true});">click me to pan to center</a></li>
+  <li><a href="javascript:mapstraction.addControls({zoom:true, map_type:true, pan: true});">click me to add controls</a></li>
+  <li><a href="javascript:mapstraction.addControls({});">click me to remove controls</a></li>
+  <li><a href="javascript:mapstraction.addControls({legend:true});">click me to open legend controls</a></li>
+  <li><a href="javascript:mapstraction.resizeTo('100px','200px');">click me to resize</a></li>
+<h3>Interactive Functions</h3>
+  <li><a href="javascript:mapstraction.addFeature('point');">click me to add a Marker</a></li>
+  <li><a href="javascript:mapstraction.addFeature('linestring');">click me to add a Linestring</a></li>
+  <li><a href="javascript:mapstraction.addFeature('polygon');">click me to add a Polygon</a></li>
+</ul>
+</td></tr></table> 
+</div>
+        
+
+
+</body>
+</html>
+

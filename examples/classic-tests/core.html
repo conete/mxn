@@ -1,0 +1,863 @@
+﻿<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+	<meta http-equiv="content-type" content="text/html; charset=utf-8"/>
+	<title>Core Tests</title>
+	
+	<!--script src="https://code.jquery.com/jquery-1.11.3.min.js"></script-->
+	
+	<script type="text/javascript" src="mxn-harness.js"></script>
+
+	<link rel="stylesheet" type="text/css" media="all" href="css/core.css" />
+	<meta http-equiv="X-UA-Compatible" content="IE=7; IE=EmulateIE9" />
+		
+		
+	<meta name="referrer" content="no-referrer" />
+
+	
+	<script type="text/javascript">
+    var googlev3_key = '';
+	var googlev2_key = '';	
+    var nokia_app_id = '';
+    var nokia_auth_token = '';
+    var microsoftv7_key = '';
+    var openspace_key = ''; //share with openspace_key
+    var mapquest_key = ''; //'Fmjtd%7Cluub29uy25%2Crs%3Do5-96zl9y';
+	var openMapQuest_key = ""; 
+    var yandexv1_key = '';
+	//var yandexv2_key = '';
+	var mapbox_key = '';
+	var onemapv1_key = '';
+	var mapboxv2_key = '';
+	var cloudmade_key = ""; //d4fc77ea4a63471cab2423e66626cbb6 
+	var baidi_key = "";
+	var applev3_key = ""; //38da783db1ef0c2d9f8e783a063ffcdc6a6330fe
+	var tomtom_key = "";
+	var michelin_key = "";
+	
+	var provider;
+	var autoRun = 'false';
+	var infoElm;
+
+	(function() {
+		var providerMatch = location.search.match( /provider=([^&]*)/ );
+		var autorunMatch = location.search.match( /auto=([^&]*)/ );
+
+		if (providerMatch) {
+			provider = providerMatch[1];
+		}
+		
+		else {
+			provider = 'google';
+		}
+
+		if (autorunMatch) {
+			autoRun = autorunMatch[1];
+			if (autoRun !== 'true') {
+				autoRun = 'false';
+			}
+		}
+	
+		switch (provider.substr(0, 4)) {
+		    //TODO: Should really check the here synonyms from the Providers list cheat by using the left 4 chars
+			case 'noki':
+		    case 'here':
+		        new_provider = 'googlev3';
+		        break;
+			default:
+				new_provider = 'herev2';
+				break;
+		}
+
+		document.write('<script type="text/javascript" src="../../source/mxn.js?(' + provider + ',' + new_provider + ',[autoload])"><\/script>');
+	})();
+
+	var events = {
+		LOAD: {name: 'load', value: false},
+		//CLICK: {name: 'click', value: false},
+		END_PAN: {name: 'endPan', value: false},
+		CHANGE_ZOOM: {name: 'changeZoom', value: false},
+		MARKER_ADDED: {name: 'markerAdded', value: false},
+		MARKER_INFOBUBBLE_OPENED: {name: 'InfoBubbleOpened', value: false}, 
+		MARKER_INFOBUBBLE_CLOSED: {name: 'InfoBubbleClosed', value: false},
+		MARKER_REMOVED: {name: 'markerRemoved', value: false},
+		POLYLINE_ADDED: {name: 'polylineAdded', value: false},
+		POLYLINE_REMOVED: {name: 'polylineRemoved', value: false}
+	};
+
+	function logTest(msg, test, actual) {
+	    var pass = (test === actual) | false;;
+	    msg += ' Value: ' + actual;
+	    if (!pass) {
+	        infoElm.style.backgroundColor = '#FCC';
+	        msg += ' <b>Failed</b>';
+	    } else {
+	        msg += ' Passed';
+	    }
+	    logInfo(msg);
+	}
+
+	function logInfo(msg) {
+		logMessage ('info', msg);
+	}
+	
+	function logEvent(msg) {
+		logMessage ('events', msg);
+	}
+
+	function logMessage(element, msg) {
+		var	display = document.getElementById(element);
+		
+		display.innerHTML += msg + '<br />';
+		display.scrollTop = display.scrollHeight - display.clientHeight;
+		return false;
+	}
+	
+	function arrayContains(a, obj) {
+	    var i = a.length;
+	    while (i--) {
+	       if (a[i] === obj) {
+	           return true;
+	       }
+	    }
+	    return false;
+	}
+	
+	function arrayIndex(arr, obj) {
+		var i = arr.length;
+		while (i--) {
+			if (arr[i] === obj) {
+				return i
+			}
+		}
+		
+		return false;
+	}
+	
+	var m;
+	window.onload = function() {
+		var actionElm = document.getElementById('actions');
+        infoElm = document.getElementById('info');		
+		var eventsElm = document.getElementById('events');
+		var providerElm = document.getElementById('provider');
+		
+		providerElm.innerHTML = provider;
+
+	    //TODO: move this to utils?
+		var supportedProviders = [];
+		for (var prov in mxn.Providers) {
+		    if (mxn.Providers[prov].state === "active" && mxn.Providers[prov].type === "master") {
+		        supportedProviders.push(prov.valueOf());
+		    }
+		}
+
+		var list = document.getElementById("providers");
+		var auto = document.createElement("a");
+		auto.innerHTML = '<a href="' + location.pathname + '?provider=' + supportedProviders[0] + '&auto=true">Auto-run all providers</a>,  ';
+		list.appendChild(auto);
+
+		for (var prov in supportedProviders) {
+		    //var newli = document.createElement("li");
+		    var newlink = document.createElement("a");
+            var newname = document.createTextNode(supportedProviders[prov]);
+            //newli.appendChild(newlink);
+            newlink.appendChild(newname);
+            newlink.href = location.pathname + "?provider=" + supportedProviders[prov];
+		    list.appendChild(newlink);
+			list.innerHTML += ",  "
+		}
+		
+		m = new mxn.Mapstraction('map', provider);
+
+		// Ensure load event is handled before a subsequent call to setCenterAndZoom so
+		// that the CloudMade load event fires correctly (it appears to trap the first
+		// call to setCenter after map load, not the actual loading itself)
+
+		m.load.addHandler(function(sEvtName, oEvtSource, oEvtArgs){
+			logEvent('Map loaded for provider: ' + oEvtSource.api);
+			events.LOAD.value = true;
+		});
+
+	    // So far this is only necessary for leaflet.
+        //TODO Test leaflet 0.7 to see if we still need it.
+		//m.setCenterAndZoom(new mxn.LatLonPoint(37.4419, -122.1419), 10);
+
+		m.endPan.addHandler(function(sEvtName, oEvtSource, oEvtArgs){
+			var center = oEvtSource.getCenter();
+			logEvent('Map pan: ' + Dump(center));
+			events.END_PAN.value = true;
+		});
+		
+		m.changeZoom.addHandler(function(sEvtName, oEvtSource, oEvtArgs){
+			var zoom = oEvtSource.getZoom();
+			logEvent('Change zoom: ' + zoom.toString());
+			events.CHANGE_ZOOM.value = true;
+		});
+		
+		m.markerAdded.addHandler(function(sEvtName, oEvtSource, oEvtArgs){
+			logEvent('Marker added: ' + oEvtArgs.marker.labelText);
+			events.MARKER_ADDED.value = true;
+		});
+		
+		m.markerRemoved.addHandler(function(sEvtName, oEvtSource, oEvtArgs){
+			logEvent('Marker removed: ' + oEvtArgs.marker.labelText);
+			events.MARKER_REMOVED.value = true;
+		});
+
+		m.polylineAdded.addHandler(function(sEvtName, oEvtSource, oEvtArgs){
+			logEvent('Polyline added');
+			events.POLYLINE_ADDED.value = true;
+		});
+
+		m.polylineRemoved.addHandler(function(sEvtName, oEvtSource, oEvtArgs){
+			logEvent('Polyline removed');
+			events.POLYLINE_REMOVED.value = true;
+		});
+
+		m.click.addHandler(function(sEvtName, oEvtSource, oEvtArgs){
+			logEvent('Map clicked: ' + Dump(oEvtArgs.location));
+		});
+		
+		var markerEventHandler = function(sEvtName, oEvtSource, oEvtArgs){
+			logEvent('Marker event: ' + sEvtName + ' - ' + oEvtSource.labelText);
+			
+			switch (sEvtName) {
+				case 'openInfoBubble':
+					events.MARKER_INFOBUBBLE_OPENED.value = true;
+				break;
+				case 'closeInfoBubble':
+					events.MARKER_INFOBUBBLE_CLOSED.value = true;
+				break;
+
+				default:
+					break;
+			}
+		};
+				
+		var ops = [
+			{
+				desc: 'Get API version',
+				action: function() {
+				    var version = m.getVersion();
+				    logInfo('API Version ' + version + ' for ' + provider + ' loaded');
+				}
+			},
+			{
+				desc: 'Center map',
+				action: function(){
+					var point;
+					var zoom;
+					switch (provider) {
+						case 'onemapv1': case 'onemapv2': case 'streetdirectory':
+							point = new mxn.LatLonPoint(1.34, 103.81);
+							break;
+						case 'openspacev4':
+							point = new mxn.LatLonPoint(52.6959, 1.6846);
+							zoom = 12;
+							break;
+							
+						default:
+							point = new mxn.LatLonPoint(37.4419, -122.1419);
+							zoom = 9;
+							break;
+					}
+					m.setCenterAndZoom(point, zoom);
+				    //test this after 2 seconds in the next action to give it time to happen
+				}
+			},
+            {
+            	desc: 'Center map check',
+            	action: function () {
+            		var point;
+            		var zoom;
+            		switch (provider) {
+						case 'onemapv1': case 'onemapv2': case 'streetdirectory':
+							point = new mxn.LatLonPoint(1.34, 103.81);
+							break;
+            			case 'openspacev4':
+            			    point = new mxn.LatLonPoint(52.6959, 1.6846);
+            			    zoom = 12;
+            			    break;
+            			default:
+            			    point = new mxn.LatLonPoint(37.4419, -122.1419);
+            			    zoom = 9;
+            			    break;
+            		}
+
+            		var ll = m.getCenter();
+            		logTest(this.desc + ' Latitude', point.lat.toFixed(5), ll.lat.toFixed(5));
+            		logTest(this.desc + ' Longitude', point.lon.toFixed(5), ll.lon.toFixed(5));
+            	}
+            },
+			{
+				desc: 'Pan map',
+				action: function(){
+					var point;
+					switch (provider) {
+						case 'onemapv1': case 'onemapv2': case 'streetdirectory':
+							point = new mxn.LatLonPoint(1.34, 103.81);
+							break;
+						case 'openspacev4':
+							point = new mxn.LatLonPoint(51.426923, -0.333978);
+							break;
+						default:
+						    point = new mxn.LatLonPoint(37.341923, -122.041978);
+							break;
+					}
+					
+					m.setCenter(point, { pan: true });
+                    //test this after 2 seconds in the next action to give it time to happen
+				}
+			},
+            {
+            	desc: 'Pan map check',
+            	action: function () {
+            		var point;
+            		switch (provider) {
+            			case 'onemapv1': case 'onemapv2': case 'streetdirectory':
+							point = new mxn.LatLonPoint(1.34, 103.81);
+							break;
+						case 'openspacev4':
+            			    point = new mxn.LatLonPoint(51.426923, -0.333978);
+            			    break;
+            			default:
+            			    point = new mxn.LatLonPoint(37.341923, -122.041978);
+            			    break;
+            		}
+
+            		var ll = m.getCenter();
+            		logTest(this.desc + ' Latitude', point.lat.toFixed(5), ll.lat.toFixed(5));
+            		logTest(this.desc + ' Longitude', point.lon.toFixed(5), ll.lon.toFixed(5));
+            	}
+            },
+
+			{
+				desc: 'Get info',
+				action: function(){
+				    logInfo('<b>Info</b>');
+				    var bb = m.getBounds();
+				    logInfo('-- Bounds:<br/>' + Dump(bb));
+				    var ll = m.getCenter();
+				    logInfo('-- Center: ' + Dump(ll));
+				    logInfo('-- Map type: ' + m.getMapType());
+				    logInfo('-- Zoom: ' + m.getZoom());
+				}
+			},
+			{
+				desc: 'Set zoom',
+				action: function(){
+					var zoom;
+					switch (provider) {
+						case 'openspacev4':
+							zoom = 9;
+							break;
+						default:
+							zoom = 8;
+							break;
+					}
+					m.setZoom(zoom);
+				    //test this after 2 seconds in the next action to give it time to happen
+				}
+			},
+			{
+			    desc: 'Set zoom check',
+			    action: function () {
+			        var zoom;
+			        switch (provider) {
+			            case 'openspacev4':
+			                zoom = 9;
+			                break;
+			            default:
+			                zoom = 8;
+			                break;
+			        }
+
+			        logTest(this.desc, zoom, m.getZoom());
+			    }
+			},
+			{
+				desc: 'Add marker',
+				action: function() {
+					var point;
+					var mkr;
+					var label;console.log("Add marker"+ 1);
+					switch (provider) {
+						case 'openspacev4':
+							label = 'Twickenham Rugby Stadium';
+							point = new mxn.LatLonPoint(51.45599, -0.34146);
+							break;
+						case 'onemapv1': case 'onemapv2': case 'streetdirectory':
+							label = 'Singapore';
+							point = new mxn.LatLonPoint(1.34, 103.81);
+							break
+							
+						default:
+							label = 'SFO International Terminal';
+							point = new mxn.LatLonPoint(37.6156, -122.3891);
+							break;
+					}console.log("Add marker"+ 2);
+					mkr = new mxn.Marker(point);console.log("Add marker"+ 3);
+					mkr.setLabel(label); console.log("Add marker"+ 4);
+					m.setCenter(point);console.log("Add marker"+ 5);
+					m.addMarker(mkr); console.log("Add marker"+ 6);
+
+					logTest(this.desc + ' Latitude', point.lat.toFixed(5), mkr.location.lat.toFixed(5)); m.addMarker(mkr); console.log("Add marker"+ 7);
+					logTest(this.desc + ' Longitude', point.lon.toFixed(5), mkr.location.lon.toFixed(5));m.addMarker(mkr); console.log("Add marker"+ 8);
+				}
+			},
+			{
+				desc: 'Remove marker',
+				action: function() {
+					m.removeMarker(m.markers[0]);
+				}
+			},
+			{
+				desc: 'Add shape',
+				action: function() {
+					var shp;
+					switch (provider) {
+						case 'openspacev4':
+							shp = new mxn.Polyline([
+								new mxn.LatLonPoint(51.564, -0.534),
+								new mxn.LatLonPoint(51.690, -0.231),
+								new mxn.LatLonPoint(51.596, 0.040),
+								new mxn.LatLonPoint(51.390, 0.191),
+								new mxn.LatLonPoint(51.264, -0.131),
+								new mxn.LatLonPoint(51.311, -0.429),
+								new mxn.LatLonPoint(51.430, -0.533),
+								new mxn.LatLonPoint(51.564, -0.534)
+							]);
+							break;
+						case 'onemapv1': case 'onemapv2': case 'streetdirectory':
+								new mxn.LatLonPoint(1.34, 103.81),
+								new mxn.LatLonPoint(1.30, 103.85),
+								new mxn.LatLonPoint(1.39, 103.89),
+								new mxn.LatLonPoint(1.32, 103.91),
+								new mxn.LatLonPoint(1.34, 103.71)
+							break
+						default:
+							shp = new mxn.Polyline([
+								new mxn.LatLonPoint(37.805, -122.480),
+								new mxn.LatLonPoint(37.678, -121.800),
+								new mxn.LatLonPoint(37.238, -121.962),
+								new mxn.LatLonPoint(37.462, -122.444),
+								new mxn.LatLonPoint(37.805, -122.480)
+							]);
+							break;
+					}
+					shp.width = 3;
+					shp.color = '#00DD55';
+					shp.fillColor = '#0077FF';
+					shp.opacity = 0.6;
+					m.addPolyline(shp);
+				}
+			},
+			{
+				desc: 'Remove shape',
+				action: function() {
+					m.removePolyline(m.polylines[0]);
+				}
+			},
+			{
+				desc: 'Add marker',
+				action: function(){
+					var point;
+					switch (provider) {
+						case 'openspacev4':
+							point = new mxn.LatLonPoint(51.40995, -0.33627);
+							break;
+						case 'onemapv1': case 'onemapv2': case 'streetdirectory':
+							point = new mxn.LatLonPoint(1.34, 103.91);
+							break;
+						default:
+							point = new mxn.LatLonPoint(37.3419, -122.0419);
+							break;
+					}
+					var mkr = new mxn.Marker(point);
+					mkr.setLabel('Some random place');
+					mkr.setInfoBubble('Some information about the random place');
+					mkr.click.addHandler(markerEventHandler);
+					mkr.openInfoBubble.addHandler(markerEventHandler);
+					mkr.closeInfoBubble.addHandler(markerEventHandler);
+					m.setCenter(point);
+					m.addMarker(mkr);
+
+					logTest(this.desc + ' Latitude', point.lat.toFixed(5), mkr.location.lat.toFixed(5));
+					logTest(this.desc + ' Longitude', point.lon.toFixed(5), mkr.location.lon.toFixed(5));
+				}
+			},
+			{
+				desc: 'Show info bubble',
+				action: function(){
+					m.markers[0].openBubble();
+				}
+			},
+			{
+				desc: 'Hide info bubble',
+				action: function(){
+					m.markers[0].closeBubble();
+				}
+			},
+			{
+				desc: 'Add marker offscreen',
+				action: function(){
+					var marker;
+					switch (provider) {
+						case 'openspacev4':
+							point = new mxn.LatLonPoint(50.54157, -4.93825);
+							break;
+						case 'onemapv1': case 'onemapv2': case 'streetdirectory':
+							point = new mxn.LatLonPoint(1.34, 104.81);
+							break;
+						default:
+							point = new mxn.LatLonPoint(37.3419, -117.0419);
+							break;
+					}
+					var mkr = new mxn.Marker(point);
+					mkr.setLabel('Some other place');
+					m.addMarker(mkr);
+
+					logTest(this.desc + ' Latitude', point.lat.toFixed(5), mkr.location.lat.toFixed(5));
+					logTest(this.desc + ' Longitude', point.lon.toFixed(5), mkr.location.lon.toFixed(5));
+				}
+			},
+			{
+				desc: 'Auto center',
+				action: function(){
+					m.autoCenterAndZoom();
+				}
+			},
+			{
+				desc: 'Hide one marker',
+				action: function(){
+					m.markers[0].hide();
+				}
+			},			
+			{
+				desc: 'Show one marker',
+				action: function(){
+					m.markers[0].show();
+				}
+			},			
+			
+			{
+				desc: 'Add line',
+				action: function(){
+					var pl;
+					switch (provider) {
+						case 'openspacev4':
+							pl = new mxn.Polyline([
+								new mxn.LatLonPoint(51.40995, -0.33627),
+								new mxn.LatLonPoint(51.4545, -2.5879),
+								new mxn.LatLonPoint(50.72363, -3.53440),
+								new mxn.LatLonPoint(50.54157, -4.93825)
+							]);
+							break;
+						case 'onemapv1': case 'onemapv2': case 'streetdirectory':
+							pl = new mxn.Polyline([
+								new mxn.LatLonPoint(1.34, 103.81),
+								new mxn.LatLonPoint(1.30, 103.85),
+								new mxn.LatLonPoint(1.39, 103.89),
+								new mxn.LatLonPoint(1.32, 103.91),
+								new mxn.LatLonPoint(1.34, 103.71)
+							]);
+							break;
+						default:
+							pl = new mxn.Polyline([
+								new mxn.LatLonPoint(37.3419, -122.0419),
+								new mxn.LatLonPoint(36.3419, -120.0419),
+								new mxn.LatLonPoint(38.3419, -119.0419),
+								new mxn.LatLonPoint(37.3419, -117.0419)
+							]);
+							break;
+					}
+					pl.color = '#00DD55';
+					m.addPolyline(pl);
+				}
+			},
+			{
+				desc: 'Add 2nd Polyline',
+				action: function() {
+					var shp;
+					switch (provider) {
+						case 'openspacev4':
+							shp = new mxn.Polyline([
+								new mxn.LatLonPoint(51.564, -0.534),
+								new mxn.LatLonPoint(51.690, -0.231),
+								new mxn.LatLonPoint(51.596, 0.040),
+								new mxn.LatLonPoint(51.390, 0.191),
+								new mxn.LatLonPoint(51.264, -0.131),
+								new mxn.LatLonPoint(51.311, -0.429),
+								new mxn.LatLonPoint(51.430, -0.533)
+							]);
+							break;
+						case 'onemapv1': case 'onemapv2': case 'streetdirectory':
+							pl = new mxn.Polyline([
+								new mxn.LatLonPoint(1.34, 103.81),
+								new mxn.LatLonPoint(1.35, 103.71),
+								new mxn.LatLonPoint(1.32, 103.86),
+								new mxn.LatLonPoint(1.44, 103.88)
+							]);
+							break;
+						default:
+							shp = new mxn.Polyline([
+								new mxn.LatLonPoint(37.805, -122.480),
+								new mxn.LatLonPoint(37.678, -121.800),
+								new mxn.LatLonPoint(37.238, -121.962),
+								new mxn.LatLonPoint(37.462, -122.444)
+							]);
+							break;
+					}
+					shp.width = 3;
+					shp.color = '#0077FF';
+					shp.opacity = 0.6;
+					m.addPolyline(shp);
+				}
+			},			
+			{
+				desc: 'Hide one polyline',
+				action: function(){
+					m.polylines[0].hide();
+				}
+			},			
+			{
+				desc: 'Show one polyline',
+				action: function(){
+					m.polylines[0].show();
+				}
+			},
+			{
+				desc: 'Add All Controls',
+				action: function() {
+					m.addControls({
+						pan:	 true,
+						zoom:	 'large',
+						overview: true,
+						scale: true,
+						map_type: true
+					});
+				}
+			},
+			{
+				desc: 'Remove Controls',
+				action: function() {
+					m.addControls( { } );
+				}
+			},
+			{
+				desc: 'Add Small Controls',
+				action: function() {
+					m.addSmallControls();
+				}
+			},
+			{
+				desc: 'Add Large Controls',
+				action: function() {
+					m.addControls( { } );
+					m.addLargeControls();
+				}
+			},
+			{
+				desc: 'Add Pan Controls',
+				action: function() {
+					m.addControls( { pan: true });
+				}
+			},
+			{
+				desc: 'Add Overview Controls',
+				action: function() {
+					m.addControls( { overview: true });
+				}
+			},
+			{
+				desc: 'Add Scale Controls',
+				action: function() {
+					m.addControls( { scale: true });
+				}
+			},
+			{
+				desc: 'Add Map Type Controls',
+				action: function() {
+					m.addControls( { });
+					m.addMapTypeControls();
+				}
+			},
+			{
+				desc: 'Change map type',
+				action: function () {
+				    var type = mxn.Mapstraction.SATELLITE;
+				    m.setMapType(type);
+
+				    //test this after 2 seconds in the next action to give it time to happen
+				}
+			},
+            {
+            	desc: 'Change map type Check',
+            	action: function () {
+            		var type = mxn.Mapstraction.SATELLITE;
+
+            		logTest(this.desc, type, m.getMapType());
+            	}
+            },
+			{
+				desc: 'Check events',
+				action: function() {
+					var evt;
+					for (evt in events) {
+						var props = events[evt];
+						var check = true;
+						
+						if (props.hasOwnProperty('skip')) {
+							var skip = props.skip.split(',');
+							if (arrayContains(skip, provider)) {
+								check = false;
+							}
+						}
+						
+						if (check) {
+							if (props.value) {
+								logInfo('Event: ' + props.name + ' passed');
+							}
+							else {
+								infoElm.style.backgroundColor = '#FCC';
+								logInfo('Event: ' + props.name + ' failed');
+							}
+						}
+						
+						else {
+							logInfo ('Event: ' + props.name + ' skipped');
+						}
+					}
+				}
+			},
+			
+			{
+				desc: 'Swap API',
+				action: function(){
+					m.swap('map', new_provider);
+				}
+			},
+			
+			{
+				desc: 'Done.',
+				action: function(){
+				    if (autoRun === 'true') {
+
+						idx = arrayIndex(supportedProviders, provider);
+						if (++idx < supportedProviders.length) {
+							var nextProvider = supportedProviders[idx];
+							var nextURL =  location.pathname + '?auto=true&provider=' + nextProvider;
+							window.location = nextURL;
+							return false;
+						}
+					}
+				}
+			}
+		];
+		
+		fct = ops;
+		if (autoRun === 'true')
+			RunTests(ops, actionElm, infoElm);
+	
+	};
+		
+
+	function runAll(){	
+		RunTests(fct, document.getElementById('actions'), document.getElementById('info'));
+	}
+	var testCount = 0;	
+	function runNext(){	
+		RunTests([fct[testCount++]], document.getElementById('actions'), document.getElementById('info'));		
+		document.getElementById('testCaseNo').value = testCount;
+		if (testCount >= fct.length)
+			testCount = 0;
+	}
+	function runPrev(){	
+		RunTests([fct[--testCount]], document.getElementById('actions'), document.getElementById('info'));	
+		document.getElementById('testCaseNo').value = testCount;		
+		if (testCount < 0)
+			testCount = 0;
+	}
+	function runOne(){	
+		//testCount = document.getElementById('testCaseNo').value;
+		var e = document.getElementById("runTestCaseNo");
+		testCount = e.options[e.selectedIndex].value;		
+		RunTests([fct[testCount]], document.getElementById('actions'), document.getElementById('info'));		
+	}
+			
+	//]]>
+	
+	</script>
+</head>
+<body>
+	<h1>test <span id="provider"></span></h1>
+	<div id="wrapper">
+		<div id="map"></div>
+        <div id="provider-selection">            
+			<input type="button" value="Run All testcases" onClick="runAll();"><BR>
+			
+			<!--input type="number" id="testCaseNo" value=0 min="0" max="37" style="width:30px"-->
+			<select id="runTestCaseNo" style="width:140px">			
+				<option value="0">Get API version</option>
+				<option value="1">Center map</option>
+				<option value="2">Center map check</option>
+				<option value="3">Pan map</option>
+				<option value="4">Pan map check</option>
+				<option value="5">Get info</option>
+				<option value="6">Set zoom</option>
+				<option value="7">Set zoom check</option>
+				<option value="8">Add marker</option>
+				<option value="9">Remove marker</option>
+				<option value="10">Add shape</option>
+				<option value="11">Remove shape</option>
+				<option value="12">Add marker</option>
+				<option value="13">Show info bubble</option>
+				<option value="14">Hide info bubble</option>
+				<option value="15">Add marker offscreen</option>
+				<option value="16">Auto center</option>
+				<option value="17">Hide one marker</option>
+				<option value="18">Show one marker</option>
+				<option value="19">Add line</option>
+				<option value="20">Add 2nd Polyline</option>
+				<option value="21">Hide one polyline</option>
+				<option value="22">Show one polyline</option>
+				<option value="23">Add All Controls</option>
+				<option value="24">Remove Controls</option>
+				<option value="25">Add Small Controls</option>
+				<option value="26">Add Large Controls</option>
+				<option value="27">Add Pan Controls</option>
+				<option value="28">Add Overview Controls</option>
+				<option value="29">Add Scale Controls</option>
+				<option value="30">Add Map Type Controls</option>
+				<option value="31">Change map type</option>
+				<option value="32">Change map type Check</option>
+				<option value="33">Check events</option>
+				<option value="34">Swap API</option>
+			</select><BR>
+			<input type="button" value="Run" onClick="runOne();">
+			<input type="button" value="Run, Next" onClick="runNext();">
+			<input type="button" value="Run Prev" onClick="runPrev();">
+			
+        </div>
+		
+		<div id="box-wrapper">
+			<div id="providers"></div>
+			<div class="box">
+				<h2>Actions</h2>
+				<div id="container">
+					<ol id="actions"></ol>
+				</div>
+			</div>
+			<div class="box">
+				<h2>Info</h2>
+				<div id="info"></div>
+			</div>
+			<div class="box">
+				<h2>Events</h2>
+				<div id="events"></div>
+			</div>
+		</div>
+	</div>
+</body>
+</html>
+

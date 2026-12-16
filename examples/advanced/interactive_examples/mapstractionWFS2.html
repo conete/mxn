@@ -1,0 +1,89 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <title>Examples-WFS Integration</title>
+  
+    <!--script src="http://mvn.idelab.uva.es/idelabmapstraction/downloads/1.2-SNAPSHOT/idelabmapstraction.js" type="text/javascript"></script-->
+	<script src='http://openlayers.org/api/OpenLayers.js'></script>  
+
+    <!--script src="../../../source/mxn.js" type="text/javascript"></script>
+    <script src="../../../source/mxn.core.js" type="text/javascript"></script>
+    <script src="../../../source/mxn.interactive.impl.js" type="text/javascript"></script>
+    <!--script src="../../../source/openlayersAdapter.js" type="text/javascript"></script-->
+    <!--script src="../../../source/mxn.generic.interactive.impl.js" type="text/javascript"></script>
+    <script src="../../../source/mxn.openlayersV2.core.js" type="text/javascript"></script>
+    <script src="../../../source/mxn.openlayersV2.interactive.js" type="text/javascript"></script-->  
+	
+    <!--script type="text/javascript" src="http://ecn.dev.virtualearth.net/mapcontrol/mapcontrol.ashx"></script-->     
+    <!--link rel=StyleSheet href="http://localhost/idelabmapstraction-css/css_demo.css" type="text/css"-->
+	
+	
+    <script src="../../../_variations/ideLab/mxn-idelab/source/mxn.js" type="text/javascript"></script>
+    <script src="../../../_variations/ideLab/mxn-idelab/source/mxn.core.js" type="text/javascript"></script>
+    <script src="../../../_variations/ideLab/mxn-idelab/source/mxn.interactive.impl.js" type="text/javascript"></script>
+    <script src="../../../_variations/ideLab/mxn-idelab/source/mxn.generic.interactive.impl.js" type="text/javascript"></script>
+    <script src="../../../_variations/ideLab/mxn-idelab/source/mxn.openlayers.core.js" type="text/javascript"></script>
+    <script src="../../../_variations/ideLab/mxn-idelab/source/mxn.openlayers.interactive.impl.js" type="text/javascript"></script>      
+   
+   
+
+
+  </head>
+  <body style = "text-align: center;">
+    <h1>Mapstraction Examples-WFS Integration</h1>
+    <table align=center><tr><td>
+
+      <div id="mapDiv" class="map"></div>
+      <button id="Add Feature" onclick="javascript:WFSLayer1.addFeature('linestring');return false;" style="margin-top:22px;">Add Feature</button>
+
+      
+      <script type="text/javascript">
+  
+      // initialise the map with your choice of API
+      //OpenLayers.ProxyHost= "/cgi-bin/proxy.cgi?url=";
+      var map = new mxn.MapstractionInteractive("mapDiv","openlayers");
+      /*map.setCenterAndZoom(new mxn.LatLonPoint(0,0), 1);
+
+      var WFSLayer1 = new mxn.WFSLayer("WFS",[new OpenLayers.Strategy.BBOX(),new OpenLayers.Strategy.Save()],{
+        url: "http://demo.boundlessgeo.com/geoserver/wfs",
+		featureType: "states",
+		featureNS: "http://www.openplans.org/topp"
+      });
+
+      map.addVectorLayer(WFSLayer1);
+
+      WFSLayer1.activateEdition();
+      WFSLayer1.featuremodified.addHandler(function(){
+        WFSLayer1.commit([],WFSLayer1.removedFeatures,WFSLayer1.modifiedFeatures);
+      })
+      WFSLayer1.featureadded.addHandler(function(event,layer,feature){
+        var points = []
+        for (var i in feature.points){
+          points.push(new OpenLayers.Geometry.Point(feature.points[i].lon,feature.points[i].lat));
+        }
+        line = new OpenLayers.Geometry.LineString(points);
+        feat = new OpenLayers.Feature.Vector(new OpenLayers.Geometry.MultiLineString(line));
+        feat.state = OpenLayers.State.INSERT;
+        feature.setAttribute('feature',feat);
+        feature.setAttribute('oGeometry',line);
+        WFSLayer1.commit([feat],[],[])
+        if(feature instanceof mxn.Marker) WFSLayer1.invoker.go('removeMarker',[feature]);
+		else {
+          for (var i in feature.markers){
+            WFSLayer1.invoker.go('removeMarker',[feature.markers[i]]);
+          }
+          WFSLayer1.invoker.go('removePolyline',[feature]);
+          }
+      });
+
+      WFSLayer1.featureremoved.addHandler(function(){
+        WFSLayer1.commit([],WFSLayer1.removedFeatures,[]);
+        WFSLayer1.removedFeatures = [];
+      })*/
+      
+      
+      </script> 
+    </td></tr></table>
+  </body>
+</html>
+

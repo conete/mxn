@@ -1,0 +1,202 @@
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+    <title>Aula CHDuero</title>
+
+    <script src="../javascript/mxn.js" type="text/javascript"></script>
+    <script src="../javascript/mxn.core.js" type="text/javascript"></script>
+    <script src="../javascript/worldwind/mxn.worldwind.core.js" type="text/javascript"></script>
+
+    <link rel="stylesheet" type="text/css" href="http://itastdevserver.tel.uva.es/css/aulachduero.css" />
+</head>
+<body>
+    <div id="banner">
+      <div id="header">
+        <a id="logo" href="http://idelab.uva.es/"><img src="http://idelab.uva.es/sites/all/themes/stopdesign_idelab/img/world_logo.png" alt="IDELab" height="135" /></a>
+
+      </div>
+	</div>
+
+    <div id="main" style="max-width:1000px;">
+
+            <h1>Demo Globos Virtuales - API Universal</h1>
+            <div id="mapstraction" style="position:relative;  height: 400px; width:600px; float:left;">
+      </div>
+      <script type="text/javascript">
+      var map = new mxn.Mapstraction('mapstraction','worldwind');
+      
+      var cartociudadXMLConfig = '<?xml version="1.0" encoding="UTF-8"?>'
+    	  + '<Layer version="1" layerType="TiledImageLayer">'
+    	  + '<DisplayName>Cartociudad (WMS) 2009</DisplayName>'
+    	  + '<Service serviceName="OGC:WMS" version="1.1">'
+    	  + '<GetCapabilitiesURL>http://itastdevserver.tel.uva.es/wmscwrapper/wms</GetCapabilitiesURL>'
+    	  + '<GetMapURL>http://itastdevserver.tel.uva.es/wmscwrapper/wms</GetMapURL>'
+    	  + '<LayerNames>CHD_MULTI</LayerNames>'
+    	  + '</Service>'
+    	  + '<RetrievePropertiesFromService>true</RetrievePropertiesFromService>'
+    	  + '<DataCacheName>Earth/Cartociudad</DataCacheName>'
+    	  + '<ImageFormat>image/png</ImageFormat>'
+    	  + '<AvailableImageFormats>'
+    	  + '<ImageFormat>image/png</ImageFormat>'
+    	  + '<ImageFormat>image/dds</ImageFormat>'
+    	  + '</AvailableImageFormats>'
+    	  + '<FormatSuffix>.png</FormatSuffix>'
+    	  + '<NumLevels count="10" numEmpty="0"/>'
+    	  + '<TileOrigin>'
+    	  + '<LatLon units="degrees" latitude="-90" longitude="-180"/>'
+    	  + '</TileOrigin>'
+    	  + '<LevelZeroTileDelta>'
+    	  + '<LatLon units="degrees" latitude="2.8125" longitude="2.8125"/>'
+    	  + '</LevelZeroTileDelta>'
+    	  + '<TileSize>'
+    	  + '<Dimension width="256" height="256"/>'
+    	  + '</TileSize>'
+    	  + '<Sector>'
+    	  + '<SouthWest>'
+    	  + '<LatLon units="degrees" latitude="33.75" longitude="-11.25"/>'
+    	  + '</SouthWest>'
+    	  + '<NorthEast>'
+    	  + '<LatLon units="degrees" latitude="45" longitude="0"/>'
+    	  + '</NorthEast>'
+    	  + '</Sector>'
+    	  + '<ForceLevelZeroLoads>true</ForceLevelZeroLoads>'
+    	  + '<RetainLevelZeroTiles>true</RetainLevelZeroTiles>'
+    	  + '<UseTransparentTextures>true</UseTransparentTextures>'
+    	  + '<RetrievalTimeouts>'
+    	  + '<ReadTimeout>'
+    	  + '<Time units="milliseconds" value="30000"/>'
+    	  + '</ReadTimeout>'
+    	  + '</RetrievalTimeouts>'
+    	  + '</Layer>';
+      
+      var segmRiosXMLConfig = '<?xml version="1.0" encoding="UTF-8"?>'
+    	  + '<Layer version="1" layerType="TiledImageLayer">'
+    	  + '<DisplayName>CHDuero_Segmentos_Rio</DisplayName>'
+    	  + '<Service serviceName="OGC:WMS" version="1.1">'
+    	  + '<GetCapabilitiesURL>http://www.mirame.chduero.es/duerowfd</GetCapabilitiesURL>'
+    	  + '<GetMapURL>http://www.mirame.chduero.es/duerowfd</GetMapURL>'
+    	  + '<LayerNames>Segmentos_Rio</LayerNames>'
+    	  + '</Service>'
+    	  + '<RetrievePropertiesFromService>true</RetrievePropertiesFromService>'
+    	  + '<DataCacheName>Earth/CHDuero_Segmentos_Rio</DataCacheName>'
+    	  + '<ImageFormat>image/png</ImageFormat>'
+    	  + '<AvailableImageFormats>'
+    	  + '<ImageFormat>image/png</ImageFormat>'
+    	  + '<ImageFormat>image/dds</ImageFormat>'
+    	  + '</AvailableImageFormats>'
+    	  + '<FormatSuffix>.png</FormatSuffix>'
+    	  + '<NumLevels count="10" numEmpty="0"/>'
+    	  + '<TileOrigin>'
+    	  + '<LatLon units="degrees" latitude="-90" longitude="-180"/>'
+    	  + '</TileOrigin>'
+    	  + '<LevelZeroTileDelta>'
+    	  + '<LatLon units="degrees" latitude="2.8125" longitude="2.8125"/>'
+    	  + '</LevelZeroTileDelta>'
+    	  + '<TileSize>'
+    	  + '<Dimension width="256" height="256"/>'
+    	  + '</TileSize>'
+    	  + '<Sector>'
+    	  + '<SouthWest>'
+    	  + '<LatLon units="degrees" latitude="33.75" longitude="-11.25"/>'
+    	  + '</SouthWest>'
+    	  + '<NorthEast>'
+    	  + '<LatLon units="degrees" latitude="45" longitude="0"/>'
+    	  + '</NorthEast>'
+    	  + '</Sector>'
+    	  + '<ForceLevelZeroLoads>true</ForceLevelZeroLoads>'
+    	  + '<RetainLevelZeroTiles>true</RetainLevelZeroTiles>'
+    	  + '<UseTransparentTextures>true</UseTransparentTextures>'
+    	  + '<RetrievalTimeouts>'
+    	  + '<ReadTimeout>'
+    	  + '<Time units="milliseconds" value="30000"/>'
+    	  + '</ReadTimeout>'
+    	  + '</RetrievalTimeouts>'
+    	  + '</Layer>';
+
+      var chdLayerXMLConfig = '<?xml version="1.0" encoding="UTF-8"?>'
+          + '<Layer version="1" layerType="TiledImageLayer">'
+          + '<DisplayName>CHDuero_Layer</DisplayName>'
+          + '<Service serviceName="OGC:WMS" version="1.1">'
+          + '<GetCapabilitiesURL>http://itastdevserver.tel.uva.es/wmscwrapper/wms</GetCapabilitiesURL>'
+          + '<GetMapURL>http://itastdevserver.tel.uva.es/wmscwrapper/wms</GetMapURL>'
+          + '<LayerNames>CHD_MULTI</LayerNames>'
+          + '</Service>'
+          + '<RetrievePropertiesFromService>true</RetrievePropertiesFromService>'
+          + '<DataCacheName>Earth/CHDuero_Multi</DataCacheName>'
+          + '<ImageFormat>image/png</ImageFormat>'
+          + '<AvailableImageFormats>'
+          + '<ImageFormat>image/png</ImageFormat>'
+          + '<ImageFormat>image/dds</ImageFormat>'
+          + '</AvailableImageFormats>'
+          + '<FormatSuffix>.png</FormatSuffix>'
+          + '<NumLevels count="10" numEmpty="0"/>'
+          + '<TileOrigin>'
+          + '<LatLon units="degrees" latitude="-90" longitude="-180"/>'
+          + '</TileOrigin>'
+          + '<LevelZeroTileDelta>'
+          + '<LatLon units="degrees" latitude="2.8125" longitude="2.8125"/>'
+          + '</LevelZeroTileDelta>'
+          + '<TileSize>'
+          + '<Dimension width="256" height="256"/>'
+          + '</TileSize>'
+          + '<Sector>'
+          + '<SouthWest>'
+          + '<LatLon units="degrees" latitude="33.75" longitude="-11.25"/>'
+          + '</SouthWest>'
+          + '<NorthEast>'
+          + '<LatLon units="degrees" latitude="45" longitude="0"/>'
+          + '</NorthEast>'
+          + '</Sector>'
+          + '<ForceLevelZeroLoads>true</ForceLevelZeroLoads>'
+          + '<RetainLevelZeroTiles>true</RetainLevelZeroTiles>'
+          + '<UseTransparentTextures>true</UseTransparentTextures>'
+          + '<RetrievalTimeouts>'
+          + '<ReadTimeout>'
+          + '<Time units="milliseconds" value="30000"/>'
+          + '</ReadTimeout>'
+          + '</RetrievalTimeouts>'
+          + '</Layer>';
+    	  
+      </script>
+      
+<div class="" style=" margin-left:30px; float:left;">            
+  <script type="text/javascript" charset="utf-8">
+      getCenter = function() {
+        var center = map.getCenter();
+        alert(center.lat + " " + center.lon);
+      }
+      alertBounds = function() { 
+        var bounds = map.getBounds();
+        var sw = bounds.getSouthWest();
+        var ne = bounds.getNorthEast();
+        alert(sw.lat + " " + sw.lon + " " + ne.lat + " " + ne.lon);
+      }
+</script> 
+
+<h2>Demo Functions</h2>
+<table>
+<tr><td>
+<ul>
+  <li><a href="javascript:map.setBounds( new mxn.BoundingBox(41.625,-4.78125,41.6953125,-4.67578125) );">click me to set bounds</a></li>
+  <li><a href="javascript:alertBounds();">click me to get bounds</a></li>
+  <li><a href="javascript:map.setZoom( map.getZoom()-1 );">click me to decrement zoom</a></li>
+  <li><a href="javascript:map.setZoom( map.getZoom()+1 );">click me to increment zoom</a></li>
+  <li><a href="javascript:map.setZoom( 5 );">click me to set zoom</a></li>
+  <li><a href="javascript:alert('zoom is ' + map.getZoom());">click me to get zoom</a></li>
+
+  <li><a href="javascript:map.setPitch( 45 );">click me to set pitch</a></li>
+  <li><a href="javascript:alert('pitch is ' + map.getPitch());">click me to get pitch</a></li>
+
+  <li><a href="javascript:getCenter();">click me to getCenter</a></li>
+  <li><a href="javascript:map.setCenter(new mxn.LatLonPoint(52,0));">click me to setCenter</a></li>
+  <li><a href="javascript:map.setCenter(new mxn.LatLonPoint(38.404196,-123.008194), {pan: true});">click me to pan to center</a></li>
+  <li><a href="javascript:map.addControls({zoom:true, map_type:true, pan: true});">click me to add controls</a></li>
+  <li><a href="javascript:map.addControls({});">click me to remove controls</a></li>
+  <li><a href="javascript:map.addControls({legend:true});">click me to open legend controls</a></li>
+  <li><a href="javascript:map.resizeTo('100px','200px');">click me to resize</a></li>
+  <li>click me to <a href="javascript:map.addTileLayer(cartociudadXMLConfig);">add</a> / <a href="javascript:map.toggleTileLayer('Cartociudad (WMS) 2009');"> toggle </a> Cartociudad tile layer</a></li>
+  <li>click me to <a href="javascript:map.addTileLayer(segmRiosXMLConfig);">add</a> / <a href="javascript:map.toggleTileLayer('CHDuero_Segmentos_Rio');">toggle</a> Segmentos_Rio tile layer</a></li>
+  <li>click me to <a href="javascript:map.addTileLayer(chdLayerXMLConfig);">add</a> / <a href="javascript:map.toggleTileLayer('CHDuero_Multi');"> toggle</a> Segmentos_Rio tile layer</li>
+
+
+</body>
+</html>

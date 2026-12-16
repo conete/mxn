@@ -1,0 +1,130 @@
+
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <title>Mapstraction Examples-GeoRSS and KML Integration</title>
+    
+    <link rel="shortcut icon" href="http://itastdevserver.tel.uva.es/img/favicon.png">
+    
+    <script src="http://mvn.idelab.uva.es/idelabmapstraction/downloads/1.2-SNAPSHOT/idelabmapstraction.js" type="text/javascript"></script>
+
+    <script src='http://openlayers.org/api/OpenLayers.js'></script>  
+    
+    <script src="http://maps.google.com/maps?file=api&amp;v=2.111&amp;key=YOUR_KEY"
+      type="text/javascript"></script>    
+    <script type="text/javascript" src="http://ecn.dev.virtualearth.net/mapcontrol/mapcontrol.ashx"></script>
+    
+      
+    <link rel=StyleSheet href="http://mvn.idelab.uva.es/idelabmapstraction/css/css_demo.css" type="text/css">
+
+  </head>
+  <body style = "text-align: center;">
+    <h1>Mapstraction Examples-GeoRSS and KML Integration</h1>
+    <table align=center><tr><td>
+      <div id="mapstraction00Container" class="multiple-map">
+        <div id="mapstraction00" class="map"></div>
+        <button id="showGeoRSS00" onclick="javascript:showGeoRSS('00');return false;">Show GeoRSS</button>
+        <button id="hideGeoRSS00" onclick="javascript:hideGeoRSS('00');return false;">Hide GeoRSS</button>
+        <button id="showKML00" onclick="javascript:showKML('00');return false;">Show KML</button>
+        <button id="hideKML00" onclick="javascript:hideKML('00');return false;">Hide KML</button>
+      </div>
+      
+      <div id="mapstraction01Container" class="multiple-map">
+        <div id="mapstraction01" class="map"></div>
+        <button id="showGeoRSS01" onclick="javascript:showGeoRSS('01');return false;">Show GeoRSS</button>
+        <button id="hideGeoRSS01" onclick="javascript:hideGeoRSS('01');return false;">Hide GeoRSS</button>
+        <button id="showKML01"onclick="javascript:showKML('01');return false;">Show KML</button>
+        <button id="hideKML01" onclick="javascript:hideKML('01');return false;">Hide KML</button>
+      </div>
+      
+      <div id="mapstraction10Container"class="multiple-map"style="clear:both;">
+        <div id="mapstraction10" class="map"style="background:white;"></div>
+        <button id="showGeoRSS10" onclick="javascript:showGeoRSS('10');return false;">Show GeoRSS</button>
+        <button id="hideGeoRSS10" onclick="javascript:hideGeoRSS('10');return false;">Hide GeoRSS</button>
+        <button id="showKML10" onclick="javascript:showKML('10');return false;">Show KML</button>
+        <button id="hideKML10" onclick="javascript:hideKML('10');return false;">Hide KML</button>   
+      </div>
+      
+      <div id="mapstraction11Container"class="multiple-map">
+        <div id="mapstraction11" class="map"></div>
+        <button id="showGeoRSS11" onclick="javascript:showGeoRSS('11');return false;">Show GeoRSS</button>
+        <button id="hideGeoRSS11" disabled="true" onclick="javascript:hideGeoRSS('11');return false;">Hide GeoRSS</button>
+        <button id="showKML11" onclick="javascript:showKML('11');return false;">Show KML</button>
+        <button id="hideKML11"disabled="true" onclick="javascript:hideKML('11');return false;">Hide KML</button>   
+      </div>
+      
+      <div style="clear:both; padding-top: 25px;">
+        <a style="background:none;" href="http://www.idelab.uva.es" ><img style="border:none;" src="http://itastdevserver.tel.uva.es/img/world_logo.png" alt="" /></a>
+      </div>
+      
+      <script type="text/javascript">
+  
+      // initialise the map with your choice of API
+      
+      
+      var providers = ['openlayers', 'microsoft','cartociudad','google'];
+        
+      function fisher_yates(array){  // v2005-06-01
+        var i=array.length;
+        while(i--){
+            var j=Math.floor( Math.random() * (i+1) );
+            var tmp=array[i];
+            array[i]=array[j];
+            array[j]=tmp;
+        }
+      }
+      OpenLayers.ProxyHost = "/cgi-bin/proxy.cgi?url="
+
+      fisher_yates(providers);
+      var mapstraction = []  
+      mapstraction["00"] = new mxn.MapstractionInteractive('mapstraction00',providers[0]);
+      mapstraction["01"] = new mxn.MapstractionInteractive('mapstraction01',providers[1]);
+      mapstraction["10"] = new mxn.MapstractionInteractive('mapstraction10',providers[2]);
+      mapstraction["11"] = new mxn.MapstractionInteractive('mapstraction11',providers[3]);
+
+      
+      for (i in mapstraction){
+        mapstraction[i].setCenterAndZoom(new mxn.LatLonPoint(40, -3),4);
+        document.getElementById("showGeoRSS"+i).disabled=true;
+        document.getElementById("hideGeoRSS"+i).disabled=false;
+        document.getElementById("showKML"+i).disabled=true;
+        document.getElementById("hideKML"+i).disabled=false;
+      }
+      
+      var layers = [];
+      for (var i in mapstraction){
+        layers[i]= [];
+        layers[i]["kml"] = new mxn.XMLLayer("Suns","http://dev.openlayers.org/releases/OpenLayers-2.13.1/kml/lines.kml");
+        mapstraction[i].addXMLLayer(layers[i]["kml"]);
+        layers[i]["GeoRSS"] = new mxn.XMLLayer("Demo","http://dev.openlayers.org/examples/georss.xml");
+        mapstraction[i].addXMLLayer(layers[i]["GeoRSS"]);
+      }
+
+      function showGeoRSS(id){
+        layers[id]["GeoRSS"].toggle();
+        document.getElementById("showGeoRSS"+id).disabled=true;
+        document.getElementById("hideGeoRSS"+id).disabled=false;
+      }
+
+      function hideGeoRSS(id){
+        layers[id]["GeoRSS"].toggle();
+        document.getElementById("showGeoRSS"+id).disabled=false;
+        document.getElementById("hideGeoRSS"+id).disabled=true;
+      }
+
+      function showKML(id){
+        layers[id]["kml"].toggle();
+        document.getElementById("showKML"+id).disabled=true;
+        document.getElementById("hideKML"+id).disabled=false;
+      }
+
+      function hideKML(id){
+        layers[id]["kml"].toggle();
+        document.getElementById("showKML"+id).disabled=false;
+        document.getElementById("hideKML"+id).disabled=true;
+      }
+      </script> 
+    </td></tr></table>
+  </body>
+</html>
+

@@ -1,0 +1,80 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<title>Demo World Wind - Campus Miguel Delibes</title>
+<meta http-equiv="content-language" content="es" />
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+
+<link rel="shortcut icon" href="favicon_ev.ico" type="image/x-icon" />
+
+<script src="http://mvn.idelab.uva.es/wwj-idelab-pfc/javascript/mxn.js" type="text/javascript"></script>
+<script src="http://mvn.idelab.uva.es/wwj-idelab-pfc/javascript/mxn.core.js" type="text/javascript"></script>
+<script src="http://mvn.idelab.uva.es/wwj-idelab-pfc/javascript/mxn.3d.js" type="text/javascript"></script>
+<script src="http://mvn.idelab.uva.es/wwj-idelab-pfc/javascript/worldwind/mxn.worldwind.core.js" type="text/javascript"></script>
+<script src="http://mvn.idelab.uva.es/wwj-idelab-pfc/javascript/worldwind/mxn.worldwind.3d.js" type="text/javascript"></script>
+
+<style type="text/css">
+  /*give the body height:100% so that its child
+    elements can have percentage heights*/
+  body{ height:100% }
+
+  /*this is what we want the div to look like*/
+  div.fullscreen{
+    display:block;
+
+    /*set the div in the top-left corner of the screen*/
+    position:absolute;
+    top:0;
+    left:0;
+    
+    /*set the width and height to 100% of the screen*/
+    width:100%;
+    height:100%;
+  }
+
+</style>
+
+</head>
+
+<body class="layout-front not-logged-in page-node node-type-page one-sidebar sidebar-right">
+
+<div id="mapstraction" class="fullscreen"></div>
+
+<script type="text/javascript">
+      
+	  var map = new mxn.Mapstraction3D('mapstraction','worldwind');
+	  
+	  var base_url = "http://itastdevserver.tel.uva.es/wwj/campusDelibes/";
+	  
+	  var models = new Array("Apartamentos", "AularioBiblioteca", "CentroIdiomas", "CentroInvestigacion", "CienciasNueva", "Educacion", "GimnasioUVA", "IOBA", "Teleko");
+	  
+	  var points = new Array(	new mxn.LatLonPoint3D(41.66514213586,	-4.70449551483,0),  
+								new mxn.LatLonPoint3D(41.66410846191,	-4.704737179972,0),
+								new mxn.LatLonPoint3D(41.66231306436,	-4.706220339167,0),
+								new mxn.LatLonPoint3D(41.661993479,		-4.706658065638,0),
+								new mxn.LatLonPoint3D(41.66348954768,	-4.705779624529,0),
+								new mxn.LatLonPoint3D(41.6625140896,	-4.707150940714,0),
+								new mxn.LatLonPoint3D(41.66307982527,	-4.706621322142,0),
+								new mxn.LatLonPoint3D(41.66326051004,	-4.704352263817,0),
+								new mxn.LatLonPoint3D(41.66260158803,	-4.705316476939,0));
+
+		var model_url;
+		var model;
+		var point;
+		var autoCenterAndZoom = false;
+		
+		for(var i=0; i<models.length;i++){
+			model = models[i];
+			point = points[i];
+			model_url = base_url + model + '/models/untitled.dae';
+			map.addColladaModel(model_url,point,autoCenterAndZoom);
+		}
+      
+</script>
+
+</body>
+</html>
+

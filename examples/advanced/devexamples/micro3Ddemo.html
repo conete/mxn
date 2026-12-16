@@ -1,0 +1,93 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+    <title>Demo Globos Virtuales - API Universal</title>
+
+ 
+    <!-- <script src="../scripts/idelabmapstraction/mxn.js" type="text/javascript"></script>
+    <script src="../scripts/idelabmapstraction/mxn.core.js" type="text/javascript"></script>
+    <script src="../scripts/idelabmapstraction/mxn.interactive.impl.js" type="text/javascript"></script>
+    <script src="../scripts/idelabmapstraction/mxn.generic.interactive.impl.js" type="text/javascript"></script>
+    <script src="../scripts/idelabmapstraction/microsoft/mxn.microsoft.core.js" type="text/javascript"></script>
+    <script src="../scripts/idelabmapstraction/microsoft/mxn.microsoft.interactive.impl.js" type="text/javascript"></script>
+      -->
+    <script src="http://mvn.idelab.uva.es/idelabmapstraction/downloads/1.0/idelabmapstraction.js" type="text/javascript"></script>
+      
+    <script type="text/javascript" src="http://ecn.dev.virtualearth.net/mapcontrol/mapcontrol.ashx?v=6.2"></script>
+    
+    <link rel=StyleSheet href="../css/css_demo.css" type="text/css">
+    
+
+</head>
+<body>
+            <h1>Demo Globos Virtuales - API Universal</h1>
+            <div id="mapstraction" style="position:relative;  height: 400px; width:600px; float:left;"></div>
+            <script type="text/javascript">
+            // initialise the map with your choice of API
+            var map = new mxn.MapstractionInteractive('mapstraction','microsoft3D');
+
+            map.setCenterAndZoom(new mxn.LatLonPoint(40, -3),5);
+
+            map.addTileLayer('http://itastdevserver.tel.uva.es/WMS_C_wrapper/ve?quadkey=%4&layers=CARTOCIUDAD',1.0,"",2,18);
+
+            </script> 
+        <div class="" style="float:left; margin-left: 30px;">
+  <script type="text/javascript" charset="utf-8">
+
+      getCenter = function() {
+        var center = map.getCenter();
+        alert(center.lat + " " + center.lon);
+      }
+      alertBounds = function() { 
+        var bounds = map.getBounds();
+        var sw = bounds.getSouthWest();
+        var ne = bounds.getNorthEast();
+        alert(sw.lat + " " + sw.lon + " " + ne.lat + " " + ne.lon);
+      }
+
+</script> 
+
+<h2>Demo Functions</h2>
+<table>
+<tr><td>
+<ul>
+<h3>Change Provider</h3>
+  <li><a href="./google3D.html">Change Virtual Globe</a></li>
+<h3>Show/Hide Cartociudad Tile Layer</h3>
+  <li><a href="javascript:map.toggleTileLayer('http://itastdevserver.tel.uva.es/WMS_C_wrapper/ve?quadkey=%4&layers=CARTOCIUDAD');">toggle Cartociudad layer</a></li>
+</ul>
+</td></tr></table> 
+        </div>
+
+      <div style="clear: both;">
+        <h2>Source Code:</h2>
+        <div class = "code">
+          <code>
+              &lt;html&gt;<br />
+              &#160;&#160;&lt;head&gt;<br />
+              &#160;&#160;&#160;&#160;&lt;title&gt;Demo Globos Virtuales - API Universal&lt;/title&gt;<br />
+              &#160;&#160;&#160;&#160;&lt;meta http-equiv="Content-Type" content="text/html; charset=UTF-8"&gt;<br />
+  
+              &#160;&#160;&#160;&#160;&lt;script src="http://mvn.idelab.uva.es/idelabmapstraction/downloads/1.0/idelabmapstraction.js" type="text/javascript"&gt;&lt;/script&gt;<br /><br />
+              <font color="red">&#160;&#160;&#160;&#160;&lt;script src="http://ecn.dev.virtualearth.net/mapcontrol/mapcontrol.ashx?v=6.2" type="text/javascript"&gt;&lt;/script&gt;<br /></font>
+              &#160;&#160;&#160;&#160;&#160;&#160;&lt;script type="text/javascript"&gt;<br />
+              &#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;function init(){<br />
+              &#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;// initialise the map with your choice of API<br />
+              &#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;var map = new mxn.MapstractionInteractive('mapstraction',<font color="red">'microsoft3D'</font>);<br />
+              &#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;map.setCenterAndZoom(new mxn.LatLonPoint(40, -3),5);<br /><br />
+              &#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;map.addTileLayer('http://itastdevserver.tel.uva.es/WMS_C_wrapper/ve?quadkey=%4&layers=CARTOCIUDAD',1.0,"",2,18);<br />
+              &#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;}<br />
+              &#160;&#160;&#160;&#160;&#160;&#160;&lt;/script&gt;<br />
+              &#160;&#160;&lt;/head&gt;<br />
+              &#160;&#160;&lt;body onload = "init()"&gt;<br />
+              &#160;&#160;&#160;&#160;&#160;&#160;&lt;div id="mapstraction" style="position:relative;  height: 400px; width:600px; float:left;"&gt;&lt;/div&gt;<br />
+              
+              &#160;&#160;&lt;/body&gt;<br />
+              &lt;/html&gt;
+          </code>
+        </div>
+      </div> 
+
+
+</body>
+</html>

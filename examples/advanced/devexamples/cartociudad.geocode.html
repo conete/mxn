@@ -1,0 +1,98 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <title>Integración del nomenclator de Cartociudad en mapstraction</title>
+    <script src="http://openlayers.org/api/OpenLayers.js"></script>
+    
+    <script type="text/javascript" src="../javascript/mxn.js"></script>
+    <script type="text/javascript" src="../javascript/cartociudad/cartociudad.js"></script>
+    <script type="text/javascript" src="../javascript/mxn.geocode.js"></script>
+    <script type="text/javascript" src="../javascript/mxn.core.js"></script>
+    <script type="text/javascript" src="../javascript/openlayers/mxn.openlayers.core.js"></script>
+    <script type="text/javascript" src="../javascript/cartociudad/mxn.cartociudad.core.js"></script>
+    <script type="text/javascript" src="../javascript/cartociudad/mxn.cartociudad.geocode.js"></script>
+<!--    <script type="text/javascript" src="http://mvn.idelab.uva.es/idelabmapstraction/downloads/idelabmapstraction.js"></script>-->
+
+  </head>
+
+  <body>
+    <h1>Cartociudad con geocoder</h1>
+    <div id="mapstraction" style="width:700px; height:450px;"></div>
+    <h3>Buscar otra dirección</h3>
+    <input type="text" id="address" name="address" value="Cementerio 8, Valladolid" size="35"/>&nbsp;<a href="#" onclick="user_submit(); return false;">Geocode</a><br/>
+ 
+    <script type="text/javascript">
+var mapstraction = new mxn.Mapstraction('mapstraction','cartociudad');
+
+
+function geocode_return(geocoded_location) {
+
+    // display the map centered on a latitude and longitude (Google zoom levels)
+    mapstraction.setCenterAndZoom(geocoded_location.point, 16);
+
+    mapstraction.addControls({
+        pan: true, 
+        zoom: 'small',
+        map_type: true 
+    });
+    // create a marker positioned at a lat/lon 
+    geocode_marker = new mxn.Marker(geocoded_location.point);
+
+    var address = geocoded_location.street + ", " 
+                    + geocoded_location.locality + ", " 
+                    + geocoded_location.region;
+    geocode_marker.setLabel("Punto localizado");
+    geocode_marker.setInfoBubble(address);
+
+    // display marker 
+    mapstraction.addMarker(geocode_marker);
+
+    // open the marker
+    geocode_marker.openBubble();
+}
+function parseError(direccion){
+  switch (direccion.error){
+    case 1: 
+      alert("Debe introducir un valor para el municipio o para el código postal")
+    break;
+    case 2: 
+      alert("Debe introducir un valor para el portal")
+    break;
+    case 3: 
+      alert("Error de WFS de municipio para el municipio: "+direccion.locality+"\nEl municipio indicado no se encuentra en la base de datos")
+    break;
+    case 4: 
+      alert("Error de WFS de CP para el CP: "+direccion.CP+"\nEl CP indicado no se encuentra en la base de datos")
+    break;
+    case 5: 
+      alert("Error de WFS de vial para el vial: "+direccion.streetType+" "+direccion.street+"\nEl vial indicado no se encuentra en la base de datos")
+    break;
+    case 6: 
+      alert("Error de WFS de portal para el nº de portal: "+direccion.portal+"\nEl portal indicado no se encuentra en la base de datos")
+    break;
+    default:
+    alert("No se ha podido localizar su petición")
+    break;
+    
+  }
+
+}
+// initialise the map with your choice of API
+var geocoder = new mxn.MapstractionGeocoder(geocode_return, 'cartociudad',parseError);
+
+var address = new Object();
+address.address = "Cementerio 8, Valladolid";
+
+
+geocoder.geocode(address);
+
+function user_submit() {
+    var address = new Object();
+    address.address = document.getElementById('address').value;
+    geocoder.geocode(address);
+}
+</script>
+
+  </body>
+</html>

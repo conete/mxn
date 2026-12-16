@@ -1,0 +1,186 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<title>Demo World Wind - Collada, Wavefront and 3DS Models</title>
+<meta http-equiv="content-language" content="es" />
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+
+<link rel="shortcut icon" href="favicon_ev.ico" type="image/x-icon" />
+<link type="text/css" rel="stylesheet" media="all" href="style_ev.css" />
+<link type="text/css" rel="stylesheet" media="all" href="layout_ev.css" />
+
+<script src="../javascript/mxn.js" type="text/javascript"></script>
+<script src="../javascript/mxn.core.js" type="text/javascript"></script>
+<script src="../javascript/mxn.3d.js" type="text/javascript"></script>
+<script src="../javascript/worldwind/mxn.worldwind.core.js"	type="text/javascript"></script>
+<script src="../javascript/worldwind/mxn.worldwind.3d.js" type="text/javascript"></script>
+
+</head>
+
+<body class="layout-front not-logged-in page-node node-type-page one-sidebar sidebar-right">
+
+<div id="wrap">
+<div id="top"></div>
+
+<div id="header">
+<div class="logo"><img src="./EVirtual_IDELab_logo.png" alt="Inicio"><br></div>
+
+<div class="clear"></div>
+</div>
+<!-- END div#header -->
+
+<div id="content"><br />
+<div id="left"><!-- main content -->
+
+<h1 class="page-title">Demo World Wind - Collada, Wavefront and 3DS Models</h1>
+
+
+<div id="node-38" class="node node-page">
+
+<div class="content clear-block">
+<div id="mapstraction"
+	style="position: relative; height: 400px; width: 550px; float: left;"></div>
+<script type="text/javascript">
+      var map = new mxn.Mapstraction3D('mapstraction','worldwind');
+      var collada_url = 'http://itastdevserver.tel.uva.es/wwj/collada/testmodels/models/model1.dae';
+      var ship_url = "http://itastdevserver.tel.uva.es/wwj/collada/testmodels/models/ship.dae";
+      var spaceship_url = "http://itastdevserver.tel.uva.es/wwj/collada/3dmodels/spaceship.3ds";
+      var wavefront_penguin_url = "http://itastdevserver.tel.uva.es/wwj/collada/testmodels/penguin.obj";
+      //var tajmahal_url = "http://itastdevserver.tel.uva.es/wwj/collada/TajMahal/models/model.dae";
+	  var tajmahal_url = "http://itastdevserver.tel.uva.es/wwj/collada/TajMahal/doc.kml";
+      //var anfiteatro_url = "http://itastdevserver.tel.uva.es/wwj/collada/Anfiteatro/models/warehouse_model.dae";
+      var anfiteatro_url = "http://itastdevserver.tel.uva.es/wwj/collada/Anfiteatro/doc.kml";
+      //var statue_of_liberty_url = "http://itastdevserver.tel.uva.es/wwj/collada/Statue_of_Liberty/models/model.dae";
+      var statue_of_liberty_url = "http://itastdevserver.tel.uva.es/wwj/collada/Statue_of_Liberty/doc.kml";
+      //var eiffel_tower_url = "http://itastdevserver.tel.uva.es/wwj/collada/eiffel_tower/models/model.dae";
+      var eiffel_tower_url = "http://itastdevserver.tel.uva.es/wwj/collada/eiffel_tower/doc.kml";
+      var kml_collada_url = "http://itastdevserver.tel.uva.es/wwj/collada/testmodels/105_macquarie.kml";
+</script>
+</div>
+
+</div>
+<br/>
+</div>
+
+
+<script type="text/javascript" charset="utf-8">
+	
+	addColladaModel = function(collada_url) {
+		var pos = new mxn.LatLonPoint3D(-34.940679766700, 138.623116628920, 70);
+		var autoCenterAndZoom = true;
+		map.addColladaModel(collada_url,pos,autoCenterAndZoom);
+	}
+	
+	addColladaShipModel = function(ship_url) {
+		var pos = new mxn.LatLonPoint3D(-42.88306855273, 147.3295738186, 10000);
+		var autoCenterAndZoom = true;
+		map.addColladaModel(ship_url,pos,autoCenterAndZoom);
+	}
+	
+	add3dsSpaceShipModel = function(spaceship_url) {
+		var pos = new mxn.LatLonPoint3D(-34.940679766700, 138.623116628920, 200000);
+		var size = 300000;
+		var autoCenterAndZoom = true;
+		map.addMovable3DModel(spaceship_url,pos,size,autoCenterAndZoom);
+	}
+	
+	addWavefrontPenguinModel = function(wavefront_penguin_url) {
+		var pos = new mxn.LatLonPoint3D(-42.88306855273, 147.3295738186, 2000);
+		var size = 3000;
+		var autoCenterAndZoom = true;
+		map.addMovable3DModel(wavefront_penguin_url,pos,size,autoCenterAndZoom);
+	}
+	
+	addTajMahalColladaModel = function(tajmahal_url) {
+		
+		var pos = new mxn.LatLonPoint3D(78.042083816301, 27.175034916775, 70.0);
+		var autoCenterAndZoom = true;
+		//map.addColladaModel(tajmahal_url,pos,autoCenterAndZoom);
+		map.addOverlay(tajmahal_url);
+	}
+	
+	addStatueOfLibertyColladaModel = function() {
+		
+		var pos = new mxn.LatLonPoint3D(-74.044514774668, 40.689200348523, 70.0);
+		var autoCenterAndZoom = true;
+		//map.addColladaModel(statue_of_liberty_url,pos,autoCenterAndZoom);
+		map.addOverlay(statue_of_liberty_url);
+	}
+	
+	addAnfiteatroColladaModel = function() {
+		
+		var pos = new mxn.LatLonPoint3D(12.492437220447, 41.890289999785, 70.0);
+		var autoCenterAndZoom = true;
+		//map.addColladaModel(anfiteatro_url,pos,autoCenterAndZoom);
+		map.addOverlay(anfiteatro_url,pos,autoCenterAndZoom);
+	}
+	
+	addEiffelTowerColladaModel = function() {
+		
+		var pos = new mxn.LatLonPoint3D(2.294473271010, 48.858133755544, 70.0);
+		var autoCenterAndZoom = true;
+		//map.addColladaModel(eiffel_tower_url,pos,autoCenterAndZoom);
+		map.addOverlay(eiffel_tower_url);
+	}
+
+
+</script> 
+
+<!-- right sidebar region -->
+<div id="right" class="sidebar"><br><br>
+<ul>
+	<!-- include mapstraction calls here -->	
+	
+	<!--
+	<li><a href="javascript:addColladaModel(collada_url);">add Collada Model</a></li>
+	<li><a href="javascript:map.removeColladaModel(collada_url)">remove Collada Model</a></li>
+	<br></br>
+	<li><a href="javascript:addColladaShipModel(ship_url);">add Collada Ship Model</a></li>
+	<li><a href="javascript:map.removeColladaModel(ship_url)">remove Collada Ship Model</a></li>
+	<br></br>
+	-->
+	<li><a href="javascript:addTajMahalColladaModel(tajmahal_url);">add TajMahal Collada Model</a></li>
+	<li><a href="javascript:map.removeColladaModel(tajmahal_url)">remove TajMahal Collada Model</a></li>
+	<br></br>
+	<li><a href="javascript:addStatueOfLibertyColladaModel(statue_of_liberty_url);">add Statue Of Liberty Model</a></li>
+	<li><a href="javascript:map.removeOverlay(statue_of_liberty_url)">remove Statue Of Liberty Model</a></li>
+	<br></br>
+	<li><a href="javascript:addAnfiteatroColladaModel(anfiteatro_url);">add Anfiteatro Model</a></li>
+	<li><a href="javascript:map.removeOverlay(anfiteatro_url)">remove Anfiteatro Model</a></li>
+	<br></br>
+	<li><a href="javascript:addEiffelTowerColladaModel(eiffel_tower_url);">add Eiffel Tower Model</a></li>
+	<li><a href="javascript:map.removeOverlay(eiffel_tower_url)">remove Eiffel Tower Model</a></li>
+	<br></br>
+	<li><a href="javascript:add3dsSpaceShipModel(spaceship_url);">add 3DS SpaceShip Model</a></li>
+	<li><a href="javascript:map.removeMovable3DModel(spaceship_url)">remove 3DS SpaceShip Model</a></li>
+	<br></br>
+	<li><a href="javascript:addWavefrontPenguinModel(wavefront_penguin_url);">add Wavefront Penguin Model</a></li>
+	<li><a href="javascript:map.removeMovable3DModel(wavefront_penguin_url)">remove Wavefront Penguin Model</a></li>
+	<br></br>
+	<li><a href="javascript:map.addOverlay(kml_collada_url);">add Collada from KML</a></li>
+	<li><a href="javascript:map.removeOverlay(kml_collada_url)">remove Collada from KML</a></li>
+	<br></br>
+</ul>
+</div>
+
+<br />
+
+<div class="clear"></div>
+<br />
+<br />
+</div>
+
+
+<div id="bottom">
+<div id="footer-message">
+<p align="center">Grupo IDELab de la Universidad de Valladolid</p>
+</div>
+</div>
+</div>
+
+</body>
+</html>
+

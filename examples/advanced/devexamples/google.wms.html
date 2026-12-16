@@ -1,0 +1,152 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <title>Mapstraction Examples-WMS Integration</title>
+  
+    <script src="../javascript/mxn.js" type="text/javascript"></script>
+    <script src="../javascript/mxn.core.js" type="text/javascript"></script>
+    <script src="../javascript/mxn.interactive.impl.js" type="text/javascript"></script>
+    <script src="../javascript/openlayersAdapter.js" type="text/javascript"></script>
+    <script src="../javascript/mxn.generic.interactive.impl.js" type="text/javascript"></script>
+    <script src="../javascript/google/mxn.google.core.js" type="text/javascript"></script>
+    <script src="../javascript/google/mxn.google.interactive.impl.js" type="text/javascript"></script>
+<!--    <script src="../javascript/yahoo/mxn.yahoo.core.js" type="text/javascript"></script>-->
+<!--    <script src="../javascript/yahoo/mxn.yahoo.interactive.impl.js" type="text/javascript"></script>-->
+    <script src="../javascript/openlayers/mxn.openlayers.core.js" type="text/javascript"></script>
+    <script src="../javascript/openlayers/mxn.openlayers.interactive.impl.js" type="text/javascript"></script>
+<!--    <script src="../javascript/cartociudad/mxn.cartociudad.core.js" type="text/javascript"></script>-->
+<!--    <script src="../javascript/cartociudad/mxn.cartociudad.interactive.impl.js" type="text/javascript"></script>-->
+<!--    <script src="../javascript/microsoft/mxn.microsoft.core.js" type="text/javascript"></script>-->
+<!--    <script src="../javascript/microsoft/mxn.microsoft.interactive.impl.js" type="text/javascript"></script>-->
+
+    <script src='http://openlayers.org/api/OpenLayers.js'></script>  
+    
+    <script src="http://maps.google.com/maps?file=api&amp;v=2.111&amp;key=YOUR_KEY"
+     type="text/javascript"></script>    
+<!--    <script type="text/javascript" src="http://ecn.dev.virtualearth.net/mapcontrol/mapcontrol.ashx?v=6.2"></script>-->
+<!--        <script type="text/javascript"  src="http://api.maps.yahoo.com/ajaxymap?v=3.8&appid=YOUR_KEY"></script>  -->
+
+      
+    <link rel=StyleSheet href="http://localhost/idelabmapstraction-css/css_demo.css" type="text/css">
+
+  </head>
+  <body style = "text-align: center;">
+    <h1>Mapstraction Examples-WMS Integration</h1>
+    <table align=center><tr><td>
+
+      <div id="mapstraction" class="map"></div>
+
+      <div style="clear:both; padding-top: 25px;">
+        <a style="background:none;" href="http://www.idelab.uva.es" ><img style="border:none;" src="http://itastdevserver.tel.uva.es/img/world_logo.png" alt="" /></a>
+      </div>
+      
+      <script type="text/javascript">
+      //OpenLayers.ProxyHost= "/cgi-bin/proxy.cgi?url=";
+      // initialise the map with your choice of API
+      /*var map = new mxn.MapstractionInteractive('mapstraction', 'openlayers');
+      map.setCenterAndZoom(new mxn.LatLonPoint(40,-3),5);
+      var switcher = new OpenLayers.Control.LayerSwitcher();
+      map.maps[map.api].addControl(switcher);
+      switcher.activate();*/
+   // Sample for WMS overlay
+   // Note that this sample is not aimed at adding a new map type. This    simply adds
+   // an overlay.
+ /*   function createLayer(){
+   // Prepare copyright. This is needed to create a GTileLayer instance.
+   var copyright = new GCopyright(1, new GLatLngBounds(new GLatLng(-90,-180), new GLatLng(90,180)), 1,
+   "copyright text");
+   var copyrightCollection = new GCopyrightCollection("prefix text");
+   copyrightCollection.addCopyright(copyright);
+
+   // Prepare your GTileLayer
+   var myTileLayer = new GTileLayer(copyrightCollection, 1, 16);
+   myTileLayer.getTileUrl = myGetTileUrl;
+   myTileLayer.getOpacity = function() { return 1.0; }
+   myTileLayer.isPng = function() { return false; }
+   var myTileOverlay = new GTileLayerOverlay(myTileLayer);
+
+   // This function is called by GM and constructs a request to WMS for  each tile
+   function myGetTileUrl(tile, zoom) {
+       // max zoom plus 1
+       var projection = new GMercatorProjection(18);
+
+       // Four vertices in pixel in GPoint coordinates
+       var p1 = new GPoint(tile.x*256,tile.y*256);
+       var p2 = new GPoint(p1.x+256,p1.y+256);
+
+       // latitude/longitude of four vertices in decimal degree
+       var latlng1 = projection.fromPixelToLatLng(p1,zoom);
+       var latlng2 = projection.fromPixelToLatLng(p2,zoom);
+
+       var lat1 = latlng1.lat();
+       var lon1 = latlng1.lng();
+       var lat2 = latlng2.lat();
+       var lon2 = latlng2.lng();
+
+       // Build a request for WMS
+       var url = "http://demo.cubewerx.com/demo/cubeserv/cubeserv.cgi?LAYERS=Foundation.GTOPO30&SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&STYLES=&EXCEPTIONS=application%2Fvnd.ogc.se_inimage&FORMAT=image%2Fjpeg&SRS=EPSG%3A4326&BBOX="+lon1+","+lat2+","+lon2+","+lat1+"&WIDTH=256&HEIGHT=256"
+
+       return url
+
+   }
+   return myTileOverlay;
+   }
+    var layer = createLayer();
+   map.maps[map.api].addOverlay(layer);   
+      setTimeout("map.maps[map.api].removeOverlay(layer);",4000)*/
+      /*var wmsLayer = new WMSLayer("myLayer","http://demo.cubewerx.com/demo/cubeserv/cubeserv.cgi","Foundation.GTOPO30",0.5);
+      map.addWMSLayer(wmsLayer);*/
+
+      //OpenLayers.ProxyHost= "/cgi-bin/proxy.cgi?url=";
+      var map = new mxn.MapstractionInteractive("mapstraction","google");
+      
+      map.setCenterAndZoom(new mxn.LatLonPoint(0,0), 2);
+     /* var tile = new mxn.TileLayer("google","http://itastdevserver.tel.uva.es:8080/wmscwrapper/gm?layers=CARTOCIUDAD&z={Z}&x={X}&y={Y}&format=image/png","",1,1,18);
+      //var tile = new mxn.TileLayer("microsoft","http://itastdevserver.tel.uva.es:8080/wmscwrapper/ve?quadkey=%4&format=image/png&layers=CARTOCIUDAD","",1,1,18);
+      map.addTileLayer(tile);
+      setTimeout("tile.toggle();setTimeout(\"tile.toggle()\",2000);",2000);*/
+      
+      
+      /*var switcher = new OpenLayers.Control.LayerSwitcher();
+      map.maps[map.api].addControl(switcher);
+      switcher.activate();
+      var wmsLayer = new mxn.WMSLayer("myLayer","http://demo.cubewerx.com/demo/cubeserv/cubeserv.cgi","Foundation.GTOPO30",1.0);
+      map.addWMSLayer(wmsLayer);*/
+      var groundOverlay = [];
+      function updateOverlay(){
+        
+        if(groundOverlay.length != 0){
+          for (var i in groundOverlay){
+            map.maps[map.api].removeOverlay(groundOverlay[i]);
+          }
+          groundOverlay = [];
+        }
+        
+        var gbox = map.maps[map.api].getBounds();
+  			sw = gbox.getSouthWest();
+  			ne = gbox.getNorthEast();
+        
+            if(sw.lng()>ne.lng()){
+              var aux = ne
+              ne = new GLatLng(aux.lat(),180)
+              var sw2 = new GLatLng(sw.lat(),-180);
+              var ne2 = new GLatLng(aux.lat(),aux.lng());
+              groundOverlay.push(new GGroundOverlay("http://demo.cubewerx.com/demo/cubeserv/cubeserv.cgi?LAYERS=Foundation.GTOPO30&SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&STYLES=&EXCEPTIONS=application%2Fvnd.ogc.se_inimage&FORMAT=image%2Fjpeg&SRS=EPSG%3A4326&BBOX="+sw2.lng()+","+sw2.lat()+","+ne2.lng()+","+ne2.lat()+"&WIDTH=600&HEIGHT=400", new GLatLngBounds(sw2, ne2))) ;
+            }
+
+  
+        groundOverlay.push(new GGroundOverlay("http://demo.cubewerx.com/demo/cubeserv/cubeserv.cgi?LAYERS=Foundation.GTOPO30&SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&STYLES=&EXCEPTIONS=application%2Fvnd.ogc.se_inimage&FORMAT=image%2Fjpeg&SRS=EPSG%3A4326&BBOX="+sw.lng()+","+sw.lat()+","+ne.lng()+","+ne.lat()+"&WIDTH=600&HEIGHT=400", new GLatLngBounds(sw, ne))) ;
+
+        for (var i in groundOverlay){
+          map.maps[map.api].addOverlay(groundOverlay[i]);
+        }
+      }
+      updateOverlay();
+      GEvent.addListener(map.maps[map.api], 'moveend', function() {
+    		updateOverlay();
+      });
+      </script> 
+    </td></tr></table>
+  </body>
+</html>
+

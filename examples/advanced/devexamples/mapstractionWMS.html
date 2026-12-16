@@ -1,0 +1,111 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <title>Mapstraction Examples-WMS Integration</title>
+  
+    <script src="../javascript/mxn.js" type="text/javascript"></script>
+    <script src="../javascript/mxn.core.js" type="text/javascript"></script>
+    <script src="../javascript/mxn.interactive.impl.js" type="text/javascript"></script>
+    <script src="../javascript/openlayersAdapter.js" type="text/javascript"></script>
+    <script src="../javascript/mxn.generic.interactive.impl.js" type="text/javascript"></script>
+    <script src="../javascript/google/mxn.google.core.js" type="text/javascript"></script>
+    <script src="../javascript/google/mxn.google.interactive.impl.js" type="text/javascript"></script>
+    <script src="../javascript/yahoo/mxn.yahoo.core.js" type="text/javascript"></script>
+    <script src="../javascript/yahoo/mxn.yahoo.interactive.impl.js" type="text/javascript"></script>
+    <script src="../javascript/openlayers/mxn.openlayers.core.js" type="text/javascript"></script>
+    <script src="../javascript/openlayers/mxn.openlayers.interactive.impl.js" type="text/javascript"></script>
+<!--    <script src="../javascript/cartociudad/mxn.cartociudad.core.js" type="text/javascript"></script>-->
+<!--    <script src="../javascript/cartociudad/mxn.cartociudad.interactive.impl.js" type="text/javascript"></script>-->
+    <script src="../javascript/microsoft/mxn.microsoft.core.js" type="text/javascript"></script>
+    <script src="../javascript/microsoft/mxn.microsoft.interactive.impl.js" type="text/javascript"></script>
+
+    <script src='http://openlayers.org/api/OpenLayers.js'></script>  
+    
+    <script src="http://maps.google.com/maps?file=api&amp;v=2.111&amp;key=YOUR_KEY"
+     type="text/javascript"></script>    
+    <script type="text/javascript" src="http://ecn.dev.virtualearth.net/mapcontrol/mapcontrol.ashx?v=6.2"></script>
+        <script type="text/javascript"  src="http://api.maps.yahoo.com/ajaxymap?v=3.8&appid=YOUR_KEY"></script>  
+    
+      
+    <link rel=StyleSheet href="http://localhost/idelabmapstraction-css/css_demo.css" type="text/css">
+
+  </head>
+  <body style = "text-align: center;">
+    <h1>Mapstraction Examples-WMS Integration</h1>
+    <table align=center><tr><td>
+
+      <div id="mapstraction" class="map"></div>
+
+      <div style="clear:both; padding-top: 25px;">
+        <a style="background:none;" href="http://www.idelab.uva.es" ><img style="border:none;" src="http://itastdevserver.tel.uva.es/img/world_logo.png" alt="" /></a>
+      </div>
+      
+      <script type="text/javascript">
+  
+      // initialise the map with your choice of API
+      OpenLayers.ProxyHost= "/cgi-bin/proxy.cgi?url=";
+      var map = new mxn.MapstractionInteractive("mapstraction","openlayers");
+      
+      map.setCenterAndZoom(new mxn.LatLonPoint(0,0), 2);
+      //var tile = new mxn.TileLayer("google","http://itastdevserver.tel.uva.es:8080/wmscwrapper/gm?layers=CARTOCIUDAD&z={Z}&x={X}&y={Y}&format=image/png","",1,1,18);
+      //var tile = new mxn.TileLayer("microsoft","http://itastdevserver.tel.uva.es:8080/wmscwrapper/ve?quadkey=%4&format=image/png&layers=CARTOCIUDAD","",1,1,18);
+      //map.addTileLayer(tile);
+      setTimeout("tile.toggle();setTimeout(\"tile.toggle()\",2000);",2000);
+      
+      
+      var switcher = new OpenLayers.Control.LayerSwitcher();
+      map.maps[map.api].addControl(switcher);
+      switcher.activate();
+      var WMSLayer = new OpenLayers.Layer.WMS(
+          "Geoserver layers - Tasmania", "http://itastdevserver.tel.uva.es/wmscwrapper/wms",
+          {
+              layers: 'cartociudad',
+              tiled: 'true'
+          },{
+            buffer: 0,
+            displayOutsideMaxExtent: true,
+        } 
+
+      );
+
+
+      map.maps[map.api].addLayers([WMSLayer]);
+
+      /*var bingLayer = new VETileSourceSpecification("lidar","http://itastdevserver.tel.uva.es:8080/wmscwrapper/ve?quadkey=%4&format=image/png&layers=CARTOCIUDAD");
+      bingLayer.Opacity = 0.9;
+      map.maps[map.api].AddTileLayer(bingLayer, true);*/
+
+
+
+      /*var copyright = new GCopyright(1, new GLatLngBounds(new GLatLng(-90,-180), new GLatLng(90,180)), 0, "copyleft");
+			var copyrightCollection = new GCopyrightCollection("aaa");
+			copyrightCollection.addCopyright(copyright);
+	
+			var tilelayers = [];
+			tilelayers[0] = new GTileLayer(copyrightCollection, 1, 18);
+			tilelayers[0].isPng = function() {
+				return true;
+			};
+			tilelayers[0].getOpacity = function() {
+				return 0.8;
+			};
+			tilelayers[0].getTileUrl = function (a, b) {
+				var url = "http://itastdevserver.tel.uva.es:8080/wmscwrapper/gm?layers=CARTOCIUDAD&z={Z}&x={X}&y={Y}&format=image/png";
+				url = url.replace(/\{Z\}/,b);
+				url = url.replace(/\{X\}/,a.x);
+				url = url.replace(/\{Y\}/,a.y);
+				return url;
+			};
+			tileLayerOverlay = new GTileLayerOverlay(tilelayers[0]);
+	
+			//this.tileLayers.push( [tile_url, tileLayerOverlay, true] );
+			map.maps[map.api].addOverlay(tileLayerOverlay);
+			*/
+
+      
+      
+      </script> 
+    </td></tr></table>
+  </body>
+</html>
+

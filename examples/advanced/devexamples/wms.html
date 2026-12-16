@@ -1,0 +1,132 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<title>Demo World Wind - Web Map Service</title>
+<meta http-equiv="content-language" content="es" />
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+
+<link rel="shortcut icon" href="favicon_ev.ico" type="image/x-icon" />
+<link type="text/css" rel="stylesheet" media="all" href="style_ev.css" />
+<link type="text/css" rel="stylesheet" media="all" href="layout_ev.css" />
+
+<script src="../javascript/mxn.js" type="text/javascript"></script>
+<script src="../javascript/mxn.core.js" type="text/javascript"></script>
+<script src="../javascript/mxn.interactive.impl.js" type="text/javascript"></script>
+<script src="../javascript/openlayersAdapter.js" type="text/javascript"></script>
+<script src="../javascript/mxn.generic.interactive.impl.js" type="text/javascript"></script>
+<script src="../javascript/worldwind/mxn.worldwind.core.js"	type="text/javascript"></script>
+<script src="../javascript/worldwind/mxn.worldwind.interactive.impl.js" type="text/javascript"></script>
+
+<script src='http://openlayers.org/api/OpenLayers.js'></script>
+
+</head>
+
+<body class="layout-front not-logged-in page-node node-type-page one-sidebar sidebar-right">
+
+<div id="wrap">
+<div id="top"></div>
+
+<div id="header">
+<div class="logo"><img src="./EVirtual_IDELab_logo.png" alt="Inicio"><br></div>
+
+<div class="clear"></div>
+</div>
+<!-- END div#header -->
+
+<div id="content"><br />
+<div id="left"><!-- main content -->
+
+<h1 class="page-title">Demo World Wind - Web Map Service</h1>
+
+
+<div id="node-38" class="node node-page">
+
+<div class="content clear-block">
+<div id="mapstraction"
+	style="position: relative; height: 400px; width: 550px; float: left;"></div>
+	
+<!-- 
+<button id="showWMS" onclick="javascript:showWMS();return false;">Show WMS Layer</button>
+<button id="hideWMS" onclick="javascript:hideWMS();return false;">Hide WMS Layer</button>
+-->
+
+<script type="text/javascript">
+
+      //OpenLayers.ProxyHost = "/cgi-bin/proxy.cgi?url="
+
+
+      var map = new mxn.MapstractionInteractive('mapstraction','worldwind');
+      
+      var wmsLayer = new mxn.WMSLayer("WMS","http://demo.cubewerx.com/demo/cubeserv/cubeserv.cgi","Foundation.GTOPO30",0.5);
+      var segmentosRioWmsLayer = new mxn.WMSLayer("WMS","http://www.mirame.chduero.es/duerowfd","Segmentos_Rio",0.5);
+      var pnoaWmsLayer = new mxn.WMSLayer("WMS","http://www.idee.es/wms/PNOA/PNOA","pnoa",1.0);
+ 
+      //map.addWMSLayer(wmsLayer);
+      
+      
+      //document.getElementById("showWMS").disabled=true;
+      //document.getElementById("hideWMS").disabled=false;
+ 
+    </script>
+</div>
+
+</div>
+<br/>
+</div>
+
+
+<script type="text/javascript" charset="utf-8">
+
+function showWMS(){
+    map.addWMSLayer(wmsLayer);
+    document.getElementById("showWMS").disabled=true;
+    document.getElementById("hideWMS").disabled=false;
+  }
+
+  function hideWMS(){
+    map.removeWMSLayer(wmsLayer);
+    document.getElementById("showWMS").disabled=false;
+    document.getElementById("hideWMS").disabled=true;
+  }
+
+</script> 
+
+<!-- right sidebar region -->
+<div id="right" class="sidebar"><br><br>
+<ul>
+	<!-- include mapstraction calls here -->
+	<li><a href="javascript:map.addWMSLayer(wmsLayer);">Show relief WMS layer</a></li>
+	<li><a href="javascript:map.removeWMSLayer(wmsLayer);">Hide relief WMS layer</a></li>
+	<br/>
+	<li><a href="javascript:map.addWMSLayer(segmentosRioWmsLayer);">Show Segmentos_Rio WMS layer</a></li>
+	<li><a href="javascript:map.removeWMSLayer(segmentosRioWmsLayer);">Hide Segmentos_Rio WMS layer</a></li>
+	<br/>
+	<li><a href="javascript:map.addWMSLayer(pnoaWmsLayer);">Show PNOA WMS layer</a></li>
+	<li><a href="javascript:map.removeWMSLayer(pnoaWmsLayer);">Hide PNOA WMS layer</a></li>
+	<br/>
+	<li><a href="javascript:map.addControls({layers: true});">add layers controls</a></li>
+	<li><a href="javascript:map.addControls({layers: false});">remove layers controls</a></li>
+</ul>
+</div>
+
+<br />
+
+<div class="clear"></div>
+<br />
+<br />
+</div>
+
+
+<div id="bottom">
+<div id="footer-message">
+<p align="center">Grupo IDELab de la Universidad de Valladolid</p>
+</div>
+</div>
+</div>
+
+</body>
+</html>
+

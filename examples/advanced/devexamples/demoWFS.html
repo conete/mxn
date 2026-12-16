@@ -1,0 +1,49 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <title>Mapstraction Examples-WFS Integration</title>
+  
+    <script src="http://mvn.idelab.uva.es/idelabmapstraction/javascript/mxn.js" type="text/javascript"></script>
+    <script src="http://mvn.idelab.uva.es/idelabmapstraction/javascript/mxn.core.js" type="text/javascript"></script>
+    <script src="http://mvn.idelab.uva.es/idelabmapstraction/javascript/mxn.interactive.impl.js" type="text/javascript"></script>
+    <script src="http://mvn.idelab.uva.es/idelabmapstraction/javascript/openlayersAdapter.js" type="text/javascript"></script>
+    <script src="http://mvn.idelab.uva.es/idelabmapstraction/javascript/mxn.generic.interactive.impl.js" type="text/javascript"></script>
+    <script src="http://mvn.idelab.uva.es/idelabmapstraction/javascript/microsoft/mxn.microsoft.core.js" type="text/javascript"></script>
+    <script src="http://mvn.idelab.uva.es/idelabmapstraction/javascript/microsoft/mxn.microsoft.interactive.impl.js" type="text/javascript"></script>
+    
+    
+    <script src='http://openlayers.org/api/OpenLayers.js'></script>  
+    
+    <script type="text/javascript" src="http://ecn.dev.virtualearth.net/mapcontrol/mapcontrol.ashx"></script>
+    
+      
+    <link rel=StyleSheet href="http://localhost/idelabmapstraction-css/css_demo.css" type="text/css">
+
+  </head>
+  <body style = "text-align: center;">
+    <h1>Mapstraction Examples-WFS Integration</h1>
+    <table align=center><tr><td>
+
+	<div id="mapstraction" style="position: relative; height: 400px; width: 550px; float: left;"></div>
+      
+      <script type="text/javascript">
+  
+      // initialise the map with your choice of API        
+      var map = new mxn.MapstractionInteractive('mapstraction','microsoft');
+
+      //adding event listeners to map
+      map.load.addHandler(function(event,map,args){
+          alert('map loaded')})
+      
+	  map.setCenter(new mxn.LatLonPoint(-41.8,146.7));
+      var WFSLayer = new mxn.WFSLayer("WFS",[new OpenLayers.Strategy.BBOX(),new OpenLayers.Strategy.Save()],{
+        url:  "http://localhost/geoserver/ows",
+        featureType: "tasmania_roads",
+        featureNS: "http://www.openplans.org/topp"
+        });
+      	map.addVectorLayer(WFSLayer);
+      </script> 
+    </td></tr></table>
+  </body>
+</html>
+

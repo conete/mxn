@@ -1,0 +1,1203 @@
+/*
+ * mxn.data.js -- provider-neutral data layers.
+ *
+ *   var layer = map.addData({ type: 'geojson', url: 'data/parks.geojson', name: 'Parks', style: { color: 'green' } });
+ *   layer.ready.then(function () { layer.select("AREA > 1000"); layer.setLabel('NAME'); layer.zoomTo(); });
+ *
+ * Sources (type): geojson | wfs | featureservice (ArcGIS) | mapservice (ArcGIS, server rendered) | overpass (OpenStreetMap)
+ *                 | csv | wms | xyz | kml
+ * Operations: query, select / invertSelection / clearSelection, filter / clearFilter, setStyle / setSymbol, setLabel,
+ *             classify, heatmap, buffer, nearby (spatial query), animate, zoomTo, show / hide / setOpacity / setZoomRange.
+ *
+ * Design (merges the 2010 ideLab WFS layers, the 2016 mxn interactive adapters and the 2026 ArcGIS feature-layer
+ * functions into one model): every layer keeps its features as GeoJSON in memory, and all queries, selections and
+ * filters run here with the same SQL-subset `where` syntax on every provider. Providers only draw (data/mxn.<impl>.data.js);
+ * a provider without a data module falls back to plain mxn Markers and Polylines, so data layers work everywhere.
+ * ArcGIS feature services on the ArcGIS SDK are the exception: they stay server-side (FeatureLayer) and queries run on
+ * the server -- with the same API.
+ *
+ * Licensing: mxn.policy refuses sources a provider's terms do not allow (ArcGIS services only on ArcGIS maps / Esri Leaflet,
+ * etc. -- see docs/LICENSING.md). Set mxn.config.strictLicensing = false to turn the checks into warnings.
+ */
+(function () {
+
+'use strict';
+
+// ------------------------------------------------------------------------------------------------- policy
+
+var POLICY_TEXT = {
+	featureservice: 'ArcGIS feature services are ArcGIS location-platform content: show them with the ArcGIS SDK (esri) or Esri Leaflet (esrileaflet). ' +
+		'Most map vendors do not allow mixing another vendor\'s services into their maps (and Esri\'s terms expect ArcGIS clients).',
+	mapservice: 'ArcGIS map services are drawn by ArcGIS clients only (esri, esrileaflet).',
+	kml: 'This provider has no KML support in its SDK.',
+	wfs: 'This provider\'s data rules or SDK do not cover OGC WFS here; load the WFS as GeoJSON on an open provider (Leaflet, OpenLayers, MapLibre, ArcGIS).',
+	wms: 'This provider cannot draw WMS images.',
+	overpass: 'OpenStreetMap data is ODbL: allowed on open maps with attribution; this provider is not set up for it.',
+	geocoder: 'Geocoding results must be shown on the geocoder vendor\'s own map (Google, ArcGIS, HERE, Mapbox terms).'
+};
+
+mxn.policy = {
+	/** true when provider `api` may use data source `kind` */
+	allows: function (api, kind) {
+		var r = mxn.libs && mxn.libs.loaded[api];
+		var allowed = r ? (r.provider.data || []) : [];
+		return allowed.indexOf(kind) !== -1 || (kind === 'geojson' && !r);
+	},
+	check: function (api, kind) {
+		if (mxn.policy.allows(api, kind)) { return true; }
+		var r = mxn.libs && mxn.libs.loaded[api];
+		var msg = (r ? r.provider.name : api) + ' cannot use "' + kind + '" data: ' + (POLICY_TEXT[kind] || 'not in the provider\'s allowed data sources.');
+		if (mxn.config.strictLicensing === false) {
+			if (window.console) { console.warn('mxn.policy (not enforced): ' + msg); }
+			return true;
+		}
+		throw mxn.ProviderError(msg, 'policy');
+	},
+	text: POLICY_TEXT
+};
+
+// ------------------------------------------------------------------------------------------------- SQL where subset
+
+/**
+ * Parses an SQL-92 style where clause (the subset used by ArcGIS and OGC filters) into an evaluator.
+ *   field = 'x'  field <> 3  a >= 1 AND (b < 2 OR c IS NULL)  name LIKE 'Ba%'  UPPER(name) LIKE UPPER('%park%')
+ *   type IN ('a','b')  pop BETWEEN 10 AND 20  NOT x = 1  1=1
+ * No eval: tokens -> AST -> interpreter. Throws a readable error on anything else, so it also validates
+ * clauses before they are sent to a server.
+ */
+var where = mxn.where = (function () {
+	var KW = ['AND', 'OR', 'NOT', 'LIKE', 'IN', 'IS', 'NULL', 'BETWEEN', 'TRUE', 'FALSE', 'ILIKE'];
+	function tokenize(src) {
+		var toks = [], i = 0, s = String(src);
+		while (i < s.length) {
+			var c = s[i];
+			if (/\s/.test(c)) { i++; continue; }
+			if (c === "'") {
+				var j = i + 1, v = '';
+				for (;;) {
+					if (j >= s.length) { throw new Error('Unterminated string in where clause'); }
+					if (s[j] === "'") { if (s[j + 1] === "'") { v += "'"; j += 2; continue; } break; }
+					v += s[j++];
+				}
+				toks.push({ t: 'str', v: v }); i = j + 1; continue;
+			}
+			if (c === '"' || c === '[' || c === '`') {
+				var close = c === '[' ? ']' : c, k = s.indexOf(close, i + 1);
+				if (k < 0) { throw new Error('Unterminated identifier in where clause'); }
+				toks.push({ t: 'id', v: s.slice(i + 1, k) }); i = k + 1; continue;
+			}
+			var num = s.slice(i).match(/^-?\d+(\.\d+)?([eE][-+]?\d+)?/);
+			if (num && !(toks.length && (toks[toks.length - 1].t === 'id' || toks[toks.length - 1].t === 'num' || toks[toks.length - 1].v === ')'))) {
+				toks.push({ t: 'num', v: Number(num[0]) }); i += num[0].length; continue;
+			}
+			var op = s.slice(i).match(/^(<>|!=|>=|<=|=|<|>|\(|\)|,)/);
+			if (op) { toks.push({ t: 'op', v: op[0] }); i += op[0].length; continue; }
+			var id = s.slice(i).match(/^[A-Za-z_][A-Za-z0-9_.]*/);
+			if (id) {
+				var up = id[0].toUpperCase();
+				toks.push(KW.indexOf(up) >= 0 ? { t: 'kw', v: up } : { t: 'id', v: id[0] });
+				i += id[0].length; continue;
+			}
+			throw new Error('Unexpected character "' + c + '" in where clause');
+		}
+		return toks;
+	}
+
+	function parse(src) {
+		var toks = tokenize(src), p = 0;
+		var peek = function () { return toks[p]; };
+		var is = function (t, v) { var k = toks[p]; return k && k.t === t && (v === undefined || k.v === v); };
+		var eat = function (t, v) { if (!is(t, v)) { throw new Error('Expected ' + (v || t) + ' in where clause near token ' + (p + 1)); } return toks[p++]; };
+		function orExpr() { var l = andExpr(); while (is('kw', 'OR')) { p++; l = { k: 'or', a: l, b: andExpr() }; } return l; }
+		function andExpr() { var l = notExpr(); while (is('kw', 'AND')) { p++; l = { k: 'and', a: l, b: notExpr() }; } return l; }
+		function notExpr() { if (is('kw', 'NOT')) { p++; return { k: 'not', a: notExpr() }; } return cmp(); }
+		function cmp() {
+			var l = value();
+			if (is('op') && ['=', '<>', '!=', '<', '>', '<=', '>='].indexOf(peek().v) >= 0) { var o = toks[p++].v; return { k: 'cmp', o: o, a: l, b: value() }; }
+			var neg = false;
+			if (is('kw', 'NOT')) { neg = true; p++; }
+			if (is('kw', 'LIKE') || is('kw', 'ILIKE')) { var ci = peek().v === 'ILIKE'; p++; return wrap(neg, { k: 'like', ci: ci, a: l, b: value() }); }
+			if (is('kw', 'IN')) {
+				p++; eat('op', '(');
+				var list = [value()];
+				while (is('op', ',')) { p++; list.push(value()); }
+				eat('op', ')');
+				return wrap(neg, { k: 'in', a: l, list: list });
+			}
+			if (is('kw', 'BETWEEN')) { p++; var lo = value(); eat('kw', 'AND'); return wrap(neg, { k: 'between', a: l, lo: lo, hi: value() }); }
+			if (is('kw', 'IS')) { p++; var n = false; if (is('kw', 'NOT')) { n = true; p++; } eat('kw', 'NULL'); return wrap(n, { k: 'isnull', a: l }); }
+			if (neg) { throw new Error('NOT must be followed by LIKE, IN or BETWEEN here'); }
+			return l;
+		}
+		function wrap(neg, node) { return neg ? { k: 'not', a: node } : node; }
+		function value() {
+			var t = peek();
+			if (!t) { throw new Error('Unexpected end of where clause'); }
+			if (t.t === 'op' && t.v === '(') { p++; var e = orExpr(); eat('op', ')'); return e; }
+			if (t.t === 'str') { p++; return { k: 'lit', v: t.v }; }
+			if (t.t === 'num') { p++; return { k: 'lit', v: t.v }; }
+			if (t.t === 'kw' && (t.v === 'TRUE' || t.v === 'FALSE')) { p++; return { k: 'lit', v: t.v === 'TRUE' }; }
+			if (t.t === 'kw' && t.v === 'NULL') { p++; return { k: 'lit', v: null }; }
+			if (t.t === 'id') {
+				p++;
+				if (is('op', '(')) {
+					var fn = t.v.toUpperCase();
+					if (['UPPER', 'LOWER', 'TRIM', 'LENGTH', 'CHAR_LENGTH', 'ABS', 'ROUND'].indexOf(fn) < 0) { throw new Error('Unsupported function ' + t.v + '() in where clause'); }
+					p++; var arg = orExpr(); eat('op', ')');
+					return { k: 'fn', f: fn, a: arg };
+				}
+				return { k: 'field', v: t.v };
+			}
+			throw new Error('Unexpected "' + t.v + '" in where clause');
+		}
+		var ast = orExpr();
+		if (p < toks.length) { throw new Error('Unexpected "' + toks[p].v + '" in where clause'); }
+		return ast;
+	}
+
+	function fieldValue(props, name) {
+		if (props.hasOwnProperty(name)) { return props[name]; }
+		var lower = name.toLowerCase();
+		for (var k in props) { if (props.hasOwnProperty(k) && k.toLowerCase() === lower) { return props[k]; } }
+		return undefined;
+	}
+	function likeRe(pat, ci) {
+		var re = String(pat).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.');
+		return new RegExp('^' + re + '$', ci ? 'i' : '');
+	}
+	function cmpv(a, b) {
+		if (typeof a === 'number' || typeof b === 'number') { var x = Number(a), y = Number(b); if (!isNaN(x) && !isNaN(y)) { return x < y ? -1 : (x > y ? 1 : 0); } }
+		a = a === null || a === undefined ? '' : String(a); b = b === null || b === undefined ? '' : String(b);
+		return a < b ? -1 : (a > b ? 1 : 0);
+	}
+	function ev(n, props) {
+		switch (n.k) {
+			case 'lit': return n.v;
+			case 'field': return fieldValue(props, n.v);
+			case 'fn':
+				var v = ev(n.a, props);
+				if (v === null || v === undefined) { return v; }
+				switch (n.f) {
+					case 'UPPER': return String(v).toUpperCase();
+					case 'LOWER': return String(v).toLowerCase();
+					case 'TRIM': return String(v).trim();
+					case 'LENGTH': case 'CHAR_LENGTH': return String(v).length;
+					case 'ABS': return Math.abs(Number(v));
+					case 'ROUND': return Math.round(Number(v));
+				}
+				return v;
+			case 'and': return !!ev(n.a, props) && !!ev(n.b, props);
+			case 'or': return !!ev(n.a, props) || !!ev(n.b, props);
+			case 'not': return !ev(n.a, props);
+			case 'isnull': var iv = ev(n.a, props); return iv === null || iv === undefined || iv === '';
+			case 'like': var lv = ev(n.a, props); return lv !== null && lv !== undefined && likeRe(ev(n.b, props), n.ci).test(String(lv));
+			case 'in': var x = ev(n.a, props); return n.list.some(function (e) { return cmpv(x, ev(e, props)) === 0; });
+			case 'between': var bv = ev(n.a, props); return cmpv(bv, ev(n.lo, props)) >= 0 && cmpv(bv, ev(n.hi, props)) <= 0;
+			case 'cmp':
+				var a = ev(n.a, props), b = ev(n.b, props);
+				if ((a === null || a === undefined) && n.o !== '<>' && n.o !== '!=') { return false; }
+				var c = cmpv(a, b);
+				switch (n.o) {
+					case '=': return c === 0;
+					case '<>': case '!=': return c !== 0;
+					case '<': return c < 0;
+					case '>': return c > 0;
+					case '<=': return c <= 0;
+					case '>=': return c >= 0;
+				}
+		}
+		return false;
+	}
+	function fields(n, out) {
+		out = out || [];
+		if (!n) { return out; }
+		if (n.k === 'field' && out.indexOf(n.v) < 0) { out.push(n.v); }
+		['a', 'b', 'lo', 'hi'].forEach(function (k) { if (n[k]) { fields(n[k], out); } });
+		(n.list || []).forEach(function (e) { fields(e, out); });
+		return out;
+	}
+	return {
+		/** returns function(properties) -> boolean; empty / '1=1' -> always true */
+		compile: function (src) {
+			if (src === undefined || src === null || String(src).trim() === '') { return function () { return true; }; }
+			if (typeof src === 'function') { return src; }
+			var ast = parse(src);
+			return function (props) { return !!ev(ast, props || {}); };
+		},
+		/** throws on invalid syntax; returns the field names used */
+		validate: function (src) { return fields(parse(src)); },
+		parse: parse
+	};
+})();
+
+// ------------------------------------------------------------------------------------------------- geometry helpers
+
+var geo = mxn.geo = {
+	R: 6371008.8,
+
+	distance: function (lat1, lon1, lat2, lon2) {
+		var r = Math.PI / 180, dLat = (lat2 - lat1) * r, dLon = (lon2 - lon1) * r;
+		var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+		return 2 * geo.R * Math.asin(Math.min(1, Math.sqrt(a)));
+	},
+
+	/** length in metres of a [lon,lat] path */
+	length: function (coords) {
+		var d = 0;
+		for (var i = 1; i < coords.length; i++) { d += geo.distance(coords[i - 1][1], coords[i - 1][0], coords[i][1], coords[i][0]); }
+		return d;
+	},
+
+	/** geodesic polygon area in m2 of a [lon,lat] ring */
+	area: function (ring) {
+		var r = Math.PI / 180, a = 0;
+		for (var i = 0, n = ring.length; i < n; i++) {
+			var p1 = ring[i], p2 = ring[(i + 1) % n];
+			a += (p2[0] - p1[0]) * r * (2 + Math.sin(p1[1] * r) + Math.sin(p2[1] * r));
+		}
+		return Math.abs(a * geo.R * geo.R / 2);
+	},
+
+	/** geodesic circle polygon ring around a point */
+	circle: function (lat, lon, metres, steps) {
+		steps = steps || 64;
+		var ring = [];
+		for (var i = 0; i <= steps; i++) {
+			var d = mxn.util.destination(lat, lon, 360 * i / steps, metres);
+			ring.push([d.lon, d.lat]);
+		}
+		return ring;
+	},
+
+	/** all [lon,lat] vertices of a geometry */
+	vertices: function (g) {
+		var out = [];
+		var walk = function (c) { if (typeof c[0] === 'number') { out.push(c); } else { c.forEach(walk); } };
+		if (!g) { return out; }
+		if (g.type === 'GeometryCollection') { g.geometries.forEach(function (x) { out = out.concat(geo.vertices(x)); }); return out; }
+		walk(g.coordinates);
+		return out;
+	},
+
+	bbox: function (features) {
+		var b = [Infinity, Infinity, -Infinity, -Infinity];
+		features.forEach(function (f) {
+			geo.vertices(f.geometry).forEach(function (c) {
+				if (c[0] < b[0]) { b[0] = c[0]; } if (c[1] < b[1]) { b[1] = c[1]; }
+				if (c[0] > b[2]) { b[2] = c[0]; } if (c[1] > b[3]) { b[3] = c[1]; }
+			});
+		});
+		return isFinite(b[0]) ? b : null;
+	},
+
+	/** representative point of a geometry (centroid of vertices; good enough for labels) */
+	center: function (g) {
+		if (g && g.type === 'Point') { return g.coordinates; }
+		var v = geo.vertices(g);
+		if (!v.length) { return null; }
+		var x = 0, y = 0;
+		v.forEach(function (c) { x += c[0]; y += c[1]; });
+		return [x / v.length, y / v.length];
+	},
+
+	/** convex hull (monotone chain) of [lon,lat] points */
+	hull: function (pts) {
+		pts = pts.slice().sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+		if (pts.length < 3) { return pts; }
+		var cross = function (o, a, b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); };
+		var lower = [], upper = [], i;
+		for (i = 0; i < pts.length; i++) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], pts[i]) <= 0) { lower.pop(); } lower.push(pts[i]); }
+		for (i = pts.length - 1; i >= 0; i--) { while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], pts[i]) <= 0) { upper.pop(); } upper.push(pts[i]); }
+		upper.pop(); lower.pop();
+		var h = lower.concat(upper);
+		h.push(h[0]);
+		return h;
+	},
+
+	/**
+	 * Buffer polygon of a geometry: exact geodesic circle for points; for lines/polygons the convex hull of the
+	 * vertex circles (exact for convex shapes, an outer approximation otherwise -- documented, no topology engine).
+	 */
+	buffer: function (g, metres) {
+		if (g.type === 'Point') { return { type: 'Polygon', coordinates: [geo.circle(g.coordinates[1], g.coordinates[0], metres)] }; }
+		var pts = [];
+		geo.vertices(g).forEach(function (c) { pts = pts.concat(geo.circle(c[1], c[0], metres, 24)); });
+		return { type: 'Polygon', coordinates: [geo.hull(pts)] };
+	},
+
+	/** point-in-ring (ray casting) */
+	inRing: function (pt, ring) {
+		var inside = false;
+		for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+			var xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+			if (((yi > pt[1]) !== (yj > pt[1])) && (pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi)) { inside = !inside; }
+		}
+		return inside;
+	},
+
+	/** approximate minimum distance in metres between two geometries (vertex based, 0 when a point lies inside a polygon) */
+	near: function (g1, g2) {
+		var v1 = geo.vertices(g1), v2 = geo.vertices(g2), best = Infinity;
+		var polys = function (g) { return g.type === 'Polygon' ? [g.coordinates[0]] : (g.type === 'MultiPolygon' ? g.coordinates.map(function (p) { return p[0]; }) : []); };
+		var p2 = polys(g2), p1 = polys(g1);
+		for (var i = 0; i < v1.length; i++) {
+			for (var k = 0; k < p2.length; k++) { if (geo.inRing(v1[i], p2[k])) { return 0; } }
+			for (var j = 0; j < v2.length; j++) {
+				var d = geo.distance(v1[i][1], v1[i][0], v2[j][1], v2[j][0]);
+				if (d < best) { best = d; }
+			}
+		}
+		for (var m = 0; m < v2.length && p1.length; m++) {
+			for (var q = 0; q < p1.length; q++) { if (geo.inRing(v2[m], p1[q])) { return 0; } }
+		}
+		return best;
+	}
+};
+
+// ------------------------------------------------------------------------------------------------- symbols
+
+/** SVG for the point symbols shared by all providers: circle, square, triangle, star, diamond, cross, x, pin */
+mxn.symbols = {
+	names: ['circle', 'square', 'triangle', 'star', 'diamond', 'cross', 'x', 'pin'],
+	svg: function (symbol, fill, size, stroke, strokeWidth) {
+		size = size || 14; stroke = stroke || '#ffffff'; strokeWidth = strokeWidth === undefined ? 1.5 : strokeWidth;
+		var s = size, h = s / 2, w = strokeWidth, path;
+		switch (symbol) {
+			case 'square': path = '<rect x="' + w + '" y="' + w + '" width="' + (s - 2 * w) + '" height="' + (s - 2 * w) + '"/>'; break;
+			case 'triangle': path = '<polygon points="' + h + ',' + w + ' ' + (s - w) + ',' + (s - w) + ' ' + w + ',' + (s - w) + '"/>'; break;
+			case 'diamond': path = '<polygon points="' + h + ',' + w + ' ' + (s - w) + ',' + h + ' ' + h + ',' + (s - w) + ' ' + w + ',' + h + '"/>'; break;
+			case 'star':
+				var pts = [];
+				for (var i = 0; i < 10; i++) {
+					var r = i % 2 === 0 ? h - w : (h - w) * 0.45, a = Math.PI / 2 + i * Math.PI / 5;
+					pts.push((h + r * Math.cos(a)).toFixed(2) + ',' + (h - r * Math.sin(a)).toFixed(2));
+				}
+				path = '<polygon points="' + pts.join(' ') + '"/>'; break;
+			case 'cross': var t = s / 3; path = '<polygon points="' + t + ',' + w + ' ' + (2 * t) + ',' + w + ' ' + (2 * t) + ',' + t + ' ' + (s - w) + ',' + t + ' ' + (s - w) + ',' + (2 * t) + ' ' + (2 * t) + ',' + (2 * t) + ' ' + (2 * t) + ',' + (s - w) + ' ' + t + ',' + (s - w) + ' ' + t + ',' + (2 * t) + ' ' + w + ',' + (2 * t) + ' ' + w + ',' + t + ' ' + t + ',' + t + '"/>'; break;
+			case 'x': path = '<path d="M' + w * 2 + ' ' + w * 2 + 'L' + (s - w * 2) + ' ' + (s - w * 2) + 'M' + (s - w * 2) + ' ' + w * 2 + 'L' + w * 2 + ' ' + (s - w * 2) + '" stroke-width="' + Math.max(2, s / 5) + '" stroke="' + fill + '"/>'; break;
+			case 'pin': return '<svg xmlns="http://www.w3.org/2000/svg" width="' + Math.round(s * 0.62) + '" height="' + s + '" viewBox="0 0 25 41"><path d="M12.5 0C5.6 0 0 5.6 0 12.5 0 21.9 12.5 41 12.5 41S25 21.9 25 12.5C25 5.6 19.4 0 12.5 0z" fill="' + fill + '" stroke="' + stroke + '"/><circle cx="12.5" cy="12.5" r="5" fill="#fff"/></svg>';
+			default: path = '<circle cx="' + h + '" cy="' + h + '" r="' + (h - w) + '"/>';
+		}
+		return '<svg xmlns="http://www.w3.org/2000/svg" width="' + s + '" height="' + s + '" viewBox="0 0 ' + s + ' ' + s + '"><g fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + w + '">' + path + '</g></svg>';
+	},
+	dataUrl: function (symbol, fill, size, stroke, strokeWidth) {
+		return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(mxn.symbols.svg(symbol, fill, size, stroke, strokeWidth));
+	}
+};
+
+/** colour ramps (ColorBrewer-like, colour-blind safe first) used by classify() and heatmap() */
+mxn.ramps = {
+	categorical: ['#4e79a7', '#f28e2b', '#e15759', '#76b7b2', '#59a14f', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#bab0ac'],
+	sequential: function (from, to, n) {
+		var a = mxn.util.parseColor(from), b = mxn.util.parseColor(to), out = [];
+		for (var i = 0; i < n; i++) {
+			var t = n === 1 ? 0 : i / (n - 1);
+			out.push(new mxn.util.Color(Math.round(a.r + (b.r - a.r) * t), Math.round(a.g + (b.g - a.g) * t), Math.round(a.b + (b.b - a.b) * t)).getHexColor());
+		}
+		return out;
+	}
+};
+
+// ------------------------------------------------------------------------------------------------- loaders
+
+/**
+ * Pages opened from file:// cannot fetch() local files. Every data file in data/ therefore has a .js companion
+ * (world-cities.geojson -> world-cities.geojson.js, written by npm run build) that registers window.mxnData['<file name>']; it is loaded with a <script> tag,
+ * which file:// allows. Works for your own files too: put (window.mxnData = window.mxnData || {})['x.geojson'] = {...}
+ * in x.geojson.js next to x.geojson.
+ */
+function localFallback(url, err) {
+	var isLocal = typeof location !== 'undefined' && location.protocol === 'file:' && !/^https?:/i.test(url);
+	if (!isLocal) { return Promise.reject(err); }
+	var name = String(url).split(/[?#]/)[0].split('/').pop();
+	var store = window.mxnData = window.mxnData || {};
+	if (store[name] !== undefined) { return Promise.resolve(store[name]); }
+	var js = String(url).split(/[?#]/)[0] + '.js';
+	return mxn.util.loadScript(js).then(function () {
+		if (store[name] === undefined) { throw err; }
+		return store[name];
+	}, function () { throw new Error(err.message + ' -- pages opened from file:// cannot fetch() files; add ' + js.split('/').pop() + ' (see mxn.data.js)'); });
+}
+
+function isLocalFile(url) {
+	return typeof location !== 'undefined' && location.protocol === 'file:' && !/^https?:/i.test(url);
+}
+
+function fetchJSON(url, opts) {
+	if (isLocalFile(url)) { return localFallback(url, new Error('file:// page')); }
+	return fetch(url, opts).then(function (r) {
+		if (!r.ok) { throw new Error('HTTP ' + r.status + ' for ' + url); }
+		return r.json();
+	})['catch'](function (e) { return localFallback(url, e); });
+}
+
+function fetchText(url) {
+	if (isLocalFile(url)) { return localFallback(url, new Error('file:// page')); }
+	return fetch(url).then(function (r) {
+		if (!r.ok) { throw new Error('HTTP ' + r.status + ' for ' + url); }
+		return r.text();
+	})['catch'](function (e) { return localFallback(url, e); });
+}
+
+function normalise(fc) {
+	if (!fc) { return { type: 'FeatureCollection', features: [] }; }
+	if (Array.isArray(fc)) { fc = { type: 'FeatureCollection', features: fc }; }
+	if (fc.type === 'Feature') { fc = { type: 'FeatureCollection', features: [fc] }; }
+	if (fc.type && fc.type !== 'FeatureCollection' && fc.coordinates) { fc = { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: fc, properties: {} }] }; }
+	var n = 0;
+	fc.features = (fc.features || []).filter(function (f) { return f && f.geometry; }).map(function (f) {
+		f.properties = f.properties || {};
+		n += 1;
+		f.__mxnId = f.id !== undefined && f.id !== null ? String(f.id) : (f.properties.OBJECTID !== undefined ? String(f.properties.OBJECTID) : 'f' + n);
+		return f;
+	});
+	return fc;
+}
+
+/** OSM Overpass JSON (out geom) -> GeoJSON; nodes -> Point, ways -> LineString / Polygon (closed + area-ish tags) */
+function overpassToGeoJSON(data) {
+	var AREA = /^(building|landuse|leisure|natural|amenity|area|place|water|waterway=riverbank|park|shop|tourism)$/;
+	var feats = [];
+	(data.elements || []).forEach(function (e) {
+		var props = mxn.util.merge({ osm_id: e.type + '/' + e.id }, e.tags || {});
+		if (e.type === 'node' && typeof e.lat === 'number') {
+			feats.push({ type: 'Feature', id: e.type + '/' + e.id, geometry: { type: 'Point', coordinates: [e.lon, e.lat] }, properties: props });
+		}
+		else if (e.type === 'way' && e.geometry) {
+			var c = e.geometry.map(function (p) { return [p.lon, p.lat]; });
+			var closed = c.length > 3 && c[0][0] === c[c.length - 1][0] && c[0][1] === c[c.length - 1][1];
+			var isArea = closed && Object.keys(e.tags || {}).some(function (k) { return AREA.test(k) || (k === 'area' && e.tags[k] === 'yes'); });
+			feats.push({ type: 'Feature', id: e.type + '/' + e.id, geometry: isArea ? { type: 'Polygon', coordinates: [c] } : { type: 'LineString', coordinates: c }, properties: props });
+		}
+		else if (e.type === 'relation' && e.members) {
+			var outers = e.members.filter(function (m) { return m.role === 'outer' && m.geometry; }).map(function (m) { return m.geometry.map(function (p) { return [p.lon, p.lat]; }); });
+			if (outers.length) {
+				feats.push({ type: 'Feature', id: e.type + '/' + e.id, geometry: { type: 'MultiLineString', coordinates: outers }, properties: props });
+			}
+		}
+	});
+	return { type: 'FeatureCollection', features: feats };
+}
+
+function csvToGeoJSON(text, opts) {
+	opts = opts || {};
+	var rows = [], row = [], cell = '', q = false;
+	for (var i = 0; i < text.length; i++) {
+		var ch = text[i];
+		if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else { q = false; } } else { cell += ch; } }
+		else if (ch === '"') { q = true; }
+		else if (ch === ',' || ch === ';' || ch === '\t') { row.push(cell); cell = ''; }
+		else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') { i++; } row.push(cell); rows.push(row); row = []; cell = ''; }
+		else { cell += ch; }
+	}
+	if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+	rows = rows.filter(function (r) { return r.length > 1 || (r[0] || '').trim() !== ''; });
+	var head = rows.shift() || [];
+	var find = function (cands) { for (var k = 0; k < head.length; k++) { if (cands.indexOf(head[k].trim().toLowerCase()) >= 0) { return k; } } return -1; };
+	var la = opts.latField ? head.indexOf(opts.latField) : find(['lat', 'latitude', 'y', 'lat_dd']);
+	var lo = opts.lonField ? head.indexOf(opts.lonField) : find(['lon', 'lng', 'long', 'longitude', 'x', 'lon_dd']);
+	if (la < 0 || lo < 0) { throw new Error('CSV needs latitude/longitude columns (lat, lon, latitude, longitude, x, y)'); }
+	return {
+		type: 'FeatureCollection',
+		features: rows.map(function (r) {
+			var p = {};
+			head.forEach(function (h, k) { var v = r[k]; p[h] = v !== undefined && v !== '' && !isNaN(Number(v)) ? Number(v) : v; });
+			return { type: 'Feature', geometry: { type: 'Point', coordinates: [Number(r[lo]), Number(r[la])] }, properties: p };
+		}).filter(function (f) { return !isNaN(f.geometry.coordinates[0]) && !isNaN(f.geometry.coordinates[1]); })
+	};
+}
+
+/** ArcGIS FeatureServer layer url (.../FeatureServer/0) -> GeoJSON via the REST query endpoint (paged) */
+function loadFeatureService(o) {
+	var base = String(o.url).replace(/\/+$/, '').replace(/\/query$/, '');
+	if (!/\/(FeatureServer|MapServer)\/\d+$/i.test(base)) { base += '/0'; }
+	var max = o.maxFeatures || 2000, out = [];
+	var token = mxn.keys.get('esri');
+	function page(offset) {
+		var qs = 'where=' + encodeURIComponent(o.where || '1=1') + '&outFields=*&outSR=4326&f=geojson&resultOffset=' + offset +
+			'&resultRecordCount=' + Math.min(1000, max - out.length) + (token ? '&token=' + encodeURIComponent(token) : '');
+		return fetchJSON(base + '/query?' + qs).then(function (fc) {
+			if (fc.error) { throw new Error('ArcGIS: ' + (fc.error.message || JSON.stringify(fc.error))); }
+			out = out.concat(fc.features || []);
+			var more = fc.properties && fc.properties.exceededTransferLimit || fc.exceededTransferLimit;
+			if (more && out.length < max && (fc.features || []).length) { return page(offset + fc.features.length); }
+			return { type: 'FeatureCollection', features: out };
+		});
+	}
+	return page(0);
+}
+
+function loadWFS(o) {
+	var url = String(o.url);
+	var sep = url.indexOf('?') >= 0 ? '&' : '?';
+	if (!/request=getfeature/i.test(url)) {
+		url += sep + 'service=WFS&version=' + (o.version || '2.0.0') + '&request=GetFeature&typeNames=' + encodeURIComponent(o.typeName || o.layer || '') +
+			'&outputFormat=' + encodeURIComponent(o.outputFormat || 'application/json') + '&srsName=EPSG:4326&count=' + (o.maxFeatures || 2000);
+		if (o.bbox) { url += '&bbox=' + o.bbox.join(',') + ',EPSG:4326'; }
+	}
+	return fetchJSON(url);
+}
+
+/** OpenStreetMap through Overpass: o.query (full Overpass QL) or o.tags ('building', 'amenity=cafe', ...) in the map extent */
+function loadOverpass(o, map) {
+	var q = o.query;
+	if (!q) {
+		var b = map.getBounds();
+		var areaDeg = (b.ne.lat - b.sw.lat) * (b.ne.lon - b.sw.lon);
+		if (areaDeg > (o.maxArea || 0.05)) {
+			return Promise.reject(new Error('Zoom in first: OpenStreetMap queries are limited to small areas (Overpass fair use). Current view is ' + areaDeg.toFixed(3) + ' square degrees.'));
+		}
+		var bbox = [b.sw.lat, b.sw.lon, b.ne.lat, b.ne.lon].map(function (v) { return v.toFixed(5); }).join(',');
+		var tags = (Array.isArray(o.tags) ? o.tags : String(o.tags || 'building').split(/\s*;\s*/)).map(function (t) {
+			var kv = t.split('=');
+			return kv.length > 1 ? '["' + kv[0] + '"="' + kv.slice(1).join('=') + '"]' : '["' + kv[0] + '"]';
+		});
+		q = '[out:json][timeout:25];(' + tags.map(function (t) { return 'nwr' + t + '(' + bbox + ');'; }).join('') + ');out geom ' + (o.maxFeatures || 2000) + ';';
+	}
+	return fetch(o.endpoint || 'https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q),
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+		.then(function (r) { if (!r.ok) { throw new Error('Overpass HTTP ' + r.status); } return r.json(); })
+		.then(overpassToGeoJSON);
+}
+
+mxn.data = {
+	loaders: {
+		geojson: function (o) { return o.data ? Promise.resolve(o.data) : fetchJSON(o.url); },
+		wfs: loadWFS,
+		featureservice: loadFeatureService,
+		overpass: loadOverpass,
+		csv: function (o) {
+			var p = o.data ? Promise.resolve(o.data) : fetchText(o.url);
+			return p.then(function (t) { return typeof t === 'string' ? csvToGeoJSON(t, o) : t; });
+		}
+	},
+	overpassToGeoJSON: overpassToGeoJSON,
+	csvToGeoJSON: csvToGeoJSON,
+	normalise: normalise,
+	fetchJSON: fetchJSON,
+	fetchText: fetchText,
+	/** server-rendered sources: drawn by the provider, no features on the client */
+	serverRendered: ['wms', 'xyz', 'mapservice', 'kml']
+};
+
+// ------------------------------------------------------------------------------------------------- DataLayer
+
+var DEFAULT_STYLE = { color: '#3b82f6', fillColor: null, fillOpacity: 0.25, width: 2, opacity: 1, size: 12, symbol: 'circle', dash: null };
+var SELECT_STYLE = { color: '#00e5ff', width: 4, fillOpacity: 0.45 };
+var layerSeq = 0;
+
+/**
+ * @constructor
+ * @param {mxn.Mapstraction} map
+ * @param {Object} o { type, url | data, name, id, style, label, popup, where, typeName, tags, query, maxFeatures, zoomTo, minZoom, maxZoom }
+ */
+var DataLayer = mxn.DataLayer = function (map, o) {
+	layerSeq += 1;
+	this.map = map;
+	this.options = o;
+	this.type = o.type || 'geojson';
+	this.id = o.id || ('layer' + layerSeq);
+	this.name = o.name || o.title || this.id;
+	this.style = mxn.util.merge(mxn.util.merge({}, DEFAULT_STYLE), o.style || {});
+	this.label = o.label ? (typeof o.label === 'string' ? { field: o.label } : o.label) : null;
+	this.popup = o.popup !== false;
+	this.visible = o.visible !== false;
+	this.opacity = typeof o.opacity === 'number' ? o.opacity : 1;
+	this.minZoom = o.minZoom; this.maxZoom = o.maxZoom;
+	this.features = { type: 'FeatureCollection', features: [] };
+	this.selection = {};
+	this.filterFn = null; this.filterWhere = null;
+	this.classes = null;
+	this.handle = null;
+	this.native = false;
+	mxn.addEvents(this, ['loaded', 'changed', 'selectionChanged', 'featureClick']);
+};
+
+DataLayer.prototype = {
+	/** features currently drawn (after filter) */
+	visibleFeatures: function () {
+		var f = this.filterFn;
+		return f ? this.features.features.filter(function (x) { return f(x.properties); }) : this.features.features;
+	},
+
+	/** effective style for one feature: base -> classes -> per-feature -> selection */
+	styleFor: function (f) {
+		var s = mxn.util.merge({}, this.style);
+		s.fillColor = s.fillColor || s.color;
+		if (this.classes) {
+			var c = this.classes.colorFor(f.properties[this.classes.field]);
+			if (c) { s.color = c; s.fillColor = c; }
+		}
+		if (f.properties.__mxnStyle) { mxn.util.merge(s, f.properties.__mxnStyle); }
+		if (this.selection[f.__mxnId]) { s = mxn.util.merge(s, SELECT_STYLE); s.selected = true; }
+		return s;
+	},
+
+	labelFor: function (f) {
+		if (!this.label) { return null; }
+		var v = f.properties[this.label.field];
+		return v === undefined || v === null ? null : String(v);
+	},
+
+	popupFor: function (f) {
+		if (!this.popup) { return null; }
+		if (typeof this.popup === 'function') { return this.popup(f); }
+		if (typeof this.popup === 'string') {
+			return this.popup.replace(/\{([^}]+)\}/g, function (m, k) { return mxn.util.escapeHTML(f.properties[k]); });
+		}
+		var rows = Object.keys(f.properties).filter(function (k) { return k.indexOf('__mxn') !== 0; }).slice(0, 25).map(function (k) {
+			return '<tr><th style="text-align:left;padding-right:8px;color:#555">' + mxn.util.escapeHTML(k) + '</th><td>' + mxn.util.escapeHTML(f.properties[k]) + '</td></tr>';
+		});
+		return '<div class="mxn-popup"><strong>' + mxn.util.escapeHTML(this.name) + '</strong><table style="font-size:12px">' + rows.join('') + '</table></div>';
+	},
+
+	/** (re)draw on the map: provider data module if there is one, else generic markers/polylines */
+	redraw: function () {
+		var ms = this.map;
+		if (this.native) {
+			ms.providerHook('dataNativeUpdate', [this]);
+		}
+		else if (ms.invoker.has('dataDraw')) {
+			this.handle = ms.invoker.go('dataDraw', [this]);
+		}
+		else {
+			genericDraw(this);
+		}
+		this.applyZoomRange();
+		this.changed.fire({ layer: this });
+		return this;
+	},
+
+	setData: function (fc) {
+		this.features = normalise(fc);
+		return this.redraw();
+	},
+
+	/** field names and types (from the first 200 features, or the service metadata) */
+	fields: function () {
+		if (this.nativeFields) { return this.nativeFields; }
+		var seen = {};
+		this.features.features.slice(0, 200).forEach(function (f) {
+			Object.keys(f.properties).forEach(function (k) {
+				if (k.indexOf('__mxn') === 0) { return; }
+				var v = f.properties[k];
+				var t = v === null || v === undefined ? null : (typeof v === 'number' ? 'number' : (typeof v === 'boolean' ? 'boolean' : 'string'));
+				if (!seen[k] || (!seen[k].type && t)) { seen[k] = { name: k, type: t || 'string' }; }
+			});
+		});
+		return Object.keys(seen).map(function (k) { return seen[k]; });
+	},
+
+	count: function () { return this.visibleFeatures().length; },
+
+	/** Promise<feature[]> matching where (and inside bbox [w,s,e,n]) */
+	query: function (whereClause, opts) {
+		opts = opts || {};
+		if (this.native && this.map.invoker.has('dataNativeQuery')) {
+			return this.map.invoker.go('dataNativeQuery', [this, whereClause, opts]);
+		}
+		var fn = where.compile(whereClause);
+		var bb = opts.bbox;
+		var res = this.features.features.filter(function (f) {
+			if (!fn(f.properties)) { return false; }
+			if (!bb) { return true; }
+			var c = geo.center(f.geometry);
+			return c && c[0] >= bb[0] && c[0] <= bb[2] && c[1] >= bb[1] && c[1] <= bb[3];
+		});
+		if (opts.limit) { res = res.slice(0, opts.limit); }
+		return Promise.resolve(res);
+	},
+
+	/** select by where clause (string), feature ids (array) or features; opts.add to extend the selection */
+	select: function (what, opts) {
+		var me = this;
+		opts = opts || {};
+		var apply = function (feats) {
+			if (!opts.add) { me.selection = {}; }
+			feats.forEach(function (f) { me.selection[typeof f === 'object' ? f.__mxnId : String(f)] = true; });
+			me.redraw();
+			me.selectionChanged.fire({ layer: me, count: me.selectedCount() });
+			return me.selectedFeatures();
+		};
+		if (Array.isArray(what)) { return Promise.resolve(apply(what)); }
+		return this.query(what).then(apply);
+	},
+
+	selectedFeatures: function () {
+		var sel = this.selection;
+		return this.features.features.filter(function (f) { return sel[f.__mxnId]; });
+	},
+
+	selectedCount: function () { return Object.keys(this.selection).length; },
+
+	invertSelection: function () {
+		var sel = this.selection, next = {};
+		this.visibleFeatures().forEach(function (f) { if (!sel[f.__mxnId]) { next[f.__mxnId] = true; } });
+		this.selection = next;
+		this.redraw();
+		this.selectionChanged.fire({ layer: this, count: this.selectedCount() });
+		return this.selectedFeatures();
+	},
+
+	clearSelection: function () {
+		this.selection = {};
+		this.redraw();
+		this.selectionChanged.fire({ layer: this, count: 0 });
+		return this;
+	},
+
+	/** show only features matching where (definition query) */
+	filter: function (whereClause) {
+		where.validate(whereClause);
+		this.filterWhere = whereClause;
+		this.filterFn = where.compile(whereClause);
+		return this.redraw();
+	},
+
+	clearFilter: function () {
+		this.filterWhere = null;
+		this.filterFn = null;
+		return this.redraw();
+	},
+
+	setStyle: function (style) {
+		mxn.util.merge(this.style, style || {});
+		return this.redraw();
+	},
+
+	/** point symbol: circle, square, triangle, star, diamond, cross, x, pin */
+	setSymbol: function (symbol, color, size) {
+		var s = {};
+		if (symbol) {
+			if (mxn.symbols.names.indexOf(symbol) < 0) { throw new Error('Unknown symbol "' + symbol + '" (use ' + mxn.symbols.names.join(', ') + ')'); }
+			s.symbol = symbol;
+		}
+		if (color) { s.color = color; s.fillColor = color; }
+		if (size) { s.size = Number(size); s.width = Math.max(1, Number(size) / 4); }
+		this.classes = null;
+		return this.setStyle(s);
+	},
+
+	setLabel: function (field, opts) {
+		if (!field) { this.label = null; return this.redraw(); }
+		this.label = mxn.util.merge({ field: field, size: 12, color: '#1f2937', halo: '#ffffff' }, opts || {});
+		return this.redraw();
+	},
+
+	clearLabel: function () { return this.setLabel(null); },
+
+	/**
+	 * Thematic colours by a field. opts.method: 'unique' (default for text) | 'quantile' | 'equal' (numbers);
+	 * opts.classes (5), opts.colors (array) or opts.from/opts.to (ramp).
+	 */
+	classify: function (field, opts) {
+		var me = this;
+		if (this.native) {
+			// server-side layer: fetch the values first (ArcGIS feature service), then build the classes
+			return this.query(null, { limit: 2000 }).then(function (feats) {
+				return me._classify(field, feats.map(function (f) { return f.properties[field]; }), opts);
+			});
+		}
+		return this._classify(field, this.features.features.map(function (f) { return f.properties[field]; }), opts);
+	},
+
+	_classify: function (field, vals, opts) {
+		opts = opts || {};
+		vals = vals.filter(function (v) { return v !== null && v !== undefined && v !== ''; });
+		if (!vals.length) { throw new Error('Field "' + field + '" has no values in ' + this.name); }
+		var numeric = vals.every(function (v) { return typeof v === 'number' || !isNaN(Number(v)); });
+		var method = opts.method || (numeric && new Set(vals).size > 12 ? 'quantile' : 'unique');
+		var classes = { field: field, method: method, legend: [] };
+		if (method === 'unique') {
+			var uniq = Array.from(new Set(vals.map(String))).sort();
+			var cols = opts.colors || mxn.ramps.categorical;
+			var map = {};
+			uniq.forEach(function (u, i) { map[u] = cols[i % cols.length]; classes.legend.push({ label: u, color: map[u] }); });
+			classes.colorFor = function (v) { return map[String(v)] || '#9ca3af'; };
+		}
+		else {
+			var nums = vals.map(Number).sort(function (a, b) { return a - b; });
+			var k = opts.classes || 5;
+			var breaks = [];
+			for (var i = 1; i <= k; i++) {
+				breaks.push(method === 'equal' ? nums[0] + (nums[nums.length - 1] - nums[0]) * i / k : nums[Math.min(nums.length - 1, Math.ceil(nums.length * i / k) - 1)]);
+			}
+			var colors = opts.colors || mxn.ramps.sequential(opts.from || '#fde68a', opts.to || '#b91c1c', k);
+			var lo = nums[0];
+			breaks.forEach(function (b, j) { classes.legend.push({ label: (j === 0 ? lo : breaks[j - 1]).toLocaleString() + ' – ' + b.toLocaleString(), color: colors[j] }); });
+			classes.colorFor = function (v) {
+				var n = Number(v);
+				for (var j = 0; j < breaks.length; j++) { if (n <= breaks[j]) { return colors[j]; } }
+				return colors[colors.length - 1];
+			};
+		}
+		this.classes = classes;
+		this.redraw();
+		return classes.legend;
+	},
+
+	clearClassification: function () { this.classes = null; return this.redraw(); },
+
+	/**
+	 * Heat map of point features: provider native when available, otherwise a density grid drawn as polygons.
+	 * opts: { radius (px, default 20), from, to (colours), stops, min, max, field (weight) }
+	 */
+	heatmap: function (opts) {
+		opts = mxn.util.merge({ radius: 20, from: '#22c55e', to: '#dc2626', stops: 5 }, opts || {});
+		var pts = this.visibleFeatures().filter(function (f) { return f.geometry.type === 'Point'; });
+		if (!pts.length) { throw new Error(this.name + ' has no point features for a heat map'); }
+		var ms = this.map;
+		var h = ms.providerHook('dataHeatmap', [this, pts, opts], undefined);
+		if (h === undefined) {
+			h = genericHeatmap(ms, this, pts, opts);
+		}
+		this.heat = h;
+		this.hide();
+		return h;
+	},
+
+	clearHeatmap: function () {
+		if (this.heat) {
+			if (this.heat.remove) { this.heat.remove(); } else { this.map.providerHook('dataHeatmapRemove', [this, this.heat]); }
+			this.heat = null;
+		}
+		return this.show();
+	},
+
+	/**
+	 * Buffer the selected features (or all when nothing is selected) by distance; returns a new DataLayer.
+	 */
+	buffer: function (distance, unit, style) {
+		var metres = mxn.util.toMetres(distance, unit || 'm');
+		var src = this.selectedCount() ? this.selectedFeatures() : this.visibleFeatures();
+		var feats = src.map(function (f) {
+			return { type: 'Feature', geometry: geo.buffer(f.geometry, metres), properties: { source: f.__mxnId, buffer_m: Math.round(metres) } };
+		});
+		return this.map.addData({ type: 'geojson', name: this.name + ' buffer ' + distance + (unit || 'm'), data: { type: 'FeatureCollection', features: feats },
+			style: mxn.util.merge({ color: '#f59e0b', fillOpacity: 0.15, width: 2 }, style || {}), popup: false });
+	},
+
+	/**
+	 * Spatial query: features of this layer within `distance` of the features of `other` that match `otherWhere`.
+	 * Selects (default) or filters (opts.filter = true) the result. Returns Promise<features>.
+	 */
+	nearby: function (other, distance, unit, otherWhere, opts) {
+		var me = this;
+		opts = opts || {};
+		var metres = mxn.util.toMetres(distance, unit || 'm');
+		var otherLayer = typeof other === 'string' ? this.map.getDataLayer(other) : other;
+		if (!otherLayer) { return Promise.reject(new Error('No layer named ' + other)); }
+		return otherLayer.query(otherWhere).then(function (targets) {
+			var hits = me.visibleFeatures().filter(function (f) {
+				return targets.some(function (t) { return geo.near(f.geometry, t.geometry) <= metres; });
+			});
+			if (opts.filter) {
+				var ids = {};
+				hits.forEach(function (f) { ids[f.__mxnId] = true; });
+				me.filterWhere = '(spatial)';
+				me.filterFn = (function (idset, feats) {
+					var byProps = new Map();
+					feats.forEach(function (f) { byProps.set(f.properties, idset[f.__mxnId]); });
+					return function (p) { return !!byProps.get(p); };
+				})(ids, me.features.features);
+				me.redraw();
+				return hits;
+			}
+			return me.select(hits);
+		});
+	},
+
+	/** progressive reveal of the features ordered by a field (or file order); returns a stop() handle */
+	animate: function (field, opts) {
+		var me = this;
+		opts = opts || {};
+		var all = this.features.features.slice();
+		if (field) {
+			all.sort(function (a, b) {
+				var x = a.properties[field], y = b.properties[field];
+				return (typeof x === 'number' && typeof y === 'number') ? x - y : String(x).localeCompare(String(y));
+			});
+		}
+		var duration = opts.duration || 6000, steps = Math.min(all.length, opts.steps || 60), i = 0;
+		var keep = this.filterFn;
+		var timer = setInterval(function () {
+			i += 1;
+			var n = Math.ceil(all.length * i / steps);
+			var shown = {};
+			all.slice(0, n).forEach(function (f) { shown[f.__mxnId] = true; });
+			var byProps = new Map();
+			all.forEach(function (f) { byProps.set(f.properties, shown[f.__mxnId]); });
+			me.filterFn = function (p) { return !!byProps.get(p); };
+			me.redraw();
+			if (i >= steps) {
+				clearInterval(timer);
+				if (opts.loop) { i = 0; } else { me.filterFn = keep; me.redraw(); }
+			}
+		}, duration / steps);
+		this.animation = { stop: function () { clearInterval(timer); me.filterFn = keep; me.redraw(); } };
+		return this.animation;
+	},
+
+	zoomTo: function () {
+		if (this.native && this.map.invoker.has('dataNativeZoomTo')) { return this.map.invoker.go('dataNativeZoomTo', [this]); }
+		var b = geo.bbox(this.visibleFeatures().length ? this.visibleFeatures() : this.features.features);
+		if (!b) { return this; }
+		if (b[0] === b[2] && b[1] === b[3]) {
+			this.map.setCenterAndZoom(new mxn.LatLonPoint(b[1], b[0]), 16);
+		}
+		else {
+			this.map.setBounds(new mxn.BoundingBox(b[1], b[0], b[3], b[2]));
+		}
+		return this;
+	},
+
+	show: function () { this.visible = true; this.applyVisibility(); return this; },
+	hide: function () { this.visible = false; this.applyVisibility(); return this; },
+
+	setOpacity: function (op) {
+		op = Number(op);
+		this.opacity = op > 1 ? op / 100 : op;
+		if (this.map.invoker.has('dataOpacity')) { this.map.invoker.go('dataOpacity', [this, this.opacity]); }
+		else { this.redraw(); }
+		return this;
+	},
+
+	/** visible only between zoom levels (minZoom..maxZoom); use mxn.scaleToZoom for map scales */
+	setZoomRange: function (minZoom, maxZoom) {
+		this.minZoom = minZoom === null ? undefined : minZoom;
+		this.maxZoom = maxZoom === null ? undefined : maxZoom;
+		this.applyZoomRange();
+		return this;
+	},
+
+	applyZoomRange: function () {
+		var me = this;
+		if (this.minZoom === undefined && this.maxZoom === undefined) { this.applyVisibility(); return; }
+		if (!this._zoomHook) {
+			this._zoomHook = function () { me.applyVisibility(); };
+			this.map.changeZoom.addHandler(this._zoomHook);
+		}
+		this.applyVisibility();
+	},
+
+	inZoomRange: function () {
+		var z = this.map.getZoom();
+		return !((this.minZoom !== undefined && z < this.minZoom) || (this.maxZoom !== undefined && z > this.maxZoom));
+	},
+
+	applyVisibility: function () {
+		var on = this.visible && this.inZoomRange();
+		if (this.map.invoker.has('dataVisible')) { this.map.invoker.go('dataVisible', [this, on]); }
+		else if (this.generic) {
+			this.generic.forEach(function (o) { if (on) { o.show(); } else { o.hide(); } });
+		}
+	},
+
+	remove: function () {
+		var ms = this.map;
+		if (this.heat) { this.clearHeatmap(); }
+		if (this.animation) { this.animation.stop(); }
+		if (this._zoomHook) { ms.changeZoom.removeHandler(this._zoomHook); }
+		if (ms.invoker.has('dataRemove') && (this.handle || this.native)) { ms.invoker.go('dataRemove', [this]); }
+		if (this.generic) { genericClear(this); }
+		var i = ms.dataLayers.indexOf(this);
+		if (i >= 0) { ms.dataLayers.splice(i, 1); }
+		ms.dataLayerRemoved && ms.dataLayerRemoved.fire({ layer: this });
+	},
+
+	toGeoJSON: function () {
+		return { type: 'FeatureCollection', features: this.features.features.map(function (f) {
+			var p = {};
+			Object.keys(f.properties).forEach(function (k) { if (k.indexOf('__mxn') !== 0) { p[k] = f.properties[k]; } });
+			return { type: 'Feature', id: f.id, geometry: f.geometry, properties: p };
+		}) };
+	},
+
+	/** used by providers when the user clicks a feature */
+	_clicked: function (f, latlon) {
+		this.featureClick.fire({ layer: this, feature: f, location: latlon });
+		if (this.map.dataClickMode && this.map.dataClickMode.layer === this) {
+			this.select([f], { add: this.map.dataClickMode.add });
+		}
+	}
+};
+
+// generic renderer: mxn Markers and Polylines (works on every provider)
+function genericClear(layer) {
+	var ms = layer.map;
+	(layer.generic || []).forEach(function (o) {
+		if (o instanceof mxn.Marker) { ms.removeMarker(o); } else { ms.removePolyline(o); }
+	});
+	layer.generic = [];
+}
+
+function genericDraw(layer) {
+	var ms = layer.map;
+	genericClear(layer);
+	var on = layer.visible && layer.inZoomRange();
+	layer.visibleFeatures().forEach(function (f) {
+		var s = layer.styleFor(f), g = f.geometry;
+		var label = layer.labelFor(f), popup = layer.popupFor(f);
+		var addLine = function (coords, closed) {
+			var pl = new mxn.Polyline(coords.map(function (c) { return new mxn.LatLonPoint(c[1], c[0]); }));
+			pl.setColor(s.color); pl.setWidth(s.width); pl.setOpacity(s.opacity * layer.opacity);
+			pl.setClosed(!!closed);
+			if (closed) { pl.setFillColor(s.fillColor); pl.setFillOpacity(s.fillOpacity * layer.opacity); }
+			if (s.dash) { pl.dashArray = s.dash; }
+			ms.addPolyline(pl);
+			if (!on) { pl.hide(); }
+			layer.generic.push(pl);
+		};
+		var addPoint = function (c) {
+			var m = new mxn.Marker(new mxn.LatLonPoint(c[1], c[0]));
+			var size = s.size || 12;
+			m.setIcon(mxn.symbols.dataUrl(s.symbol || 'circle', s.selected ? SELECT_STYLE.color : s.fillColor, size), [size, size], [size / 2, size / 2]);
+			if (label) { m.setLabel(label); }
+			if (popup) { m.setInfoBubble(popup); }
+			m.click.addHandler(function () { layer._clicked(f, new mxn.LatLonPoint(c[1], c[0])); });
+			ms.addMarker(m);
+			if (!on) { m.hide(); }
+			layer.generic.push(m);
+		};
+		switch (g.type) {
+			case 'Point': addPoint(g.coordinates); break;
+			case 'MultiPoint': g.coordinates.forEach(addPoint); break;
+			case 'LineString': addLine(g.coordinates, false); break;
+			case 'MultiLineString': g.coordinates.forEach(function (c) { addLine(c, false); }); break;
+			case 'Polygon': addLine(g.coordinates[0], true); break;
+			case 'MultiPolygon': g.coordinates.forEach(function (p) { addLine(p[0], true); }); break;
+		}
+	});
+}
+
+/** density grid (cells of opts.radius px) coloured from opts.from to opts.to */
+function genericHeatmap(ms, layer, pts, opts) {
+	var b = ms.getBounds(), z = ms.getZoom();
+	var degPerPx = 360 / (256 * Math.pow(2, z));
+	var cell = opts.radius * degPerPx;
+	var grid = {};
+	pts.forEach(function (f) {
+		var c = f.geometry.coordinates, w = opts.field ? Number(f.properties[opts.field]) || 1 : 1;
+		var key = Math.floor(c[0] / cell) + ':' + Math.floor(c[1] / cell);
+		grid[key] = (grid[key] || 0) + w;
+	});
+	var max = opts.max || Math.max.apply(null, Object.keys(grid).map(function (k) { return grid[k]; }));
+	var min = opts.min || 0;
+	var colors = mxn.ramps.sequential(opts.from, opts.to, opts.stops);
+	var feats = Object.keys(grid).map(function (k) {
+		var ij = k.split(':').map(Number), v = grid[k];
+		var t = Math.max(0, Math.min(0.9999, (v - min) / ((max - min) || 1)));
+		var x0 = ij[0] * cell, y0 = ij[1] * cell;
+		return { type: 'Feature', properties: { density: v, __mxnStyle: { color: colors[Math.floor(t * colors.length)], fillOpacity: 0.55, width: 0, opacity: 0 } },
+			geometry: { type: 'Polygon', coordinates: [[[x0, y0], [x0 + cell, y0], [x0 + cell, y0 + cell], [x0, y0 + cell], [x0, y0]]] } };
+	});
+	var hl = ms.addData({ type: 'geojson', name: layer.name + ' heat map', data: { type: 'FeatureCollection', features: feats }, popup: false, internal: true });
+	return { layer: hl, remove: function () { hl.remove(); } };
+}
+
+// ------------------------------------------------------------------------------------------------- Mapstraction API
+
+var MS = mxn.Mapstraction.prototype;
+
+/**
+ * Adds a data layer. Returns the mxn.DataLayer immediately; layer.ready is a Promise resolved when the data is drawn.
+ */
+MS.addData = function (o) {
+	var ms = this;
+	if (!this.dataLayers) { this.dataLayers = []; mxn.addEvents(this, ['dataLayerAdded', 'dataLayerRemoved']); }
+	o = typeof o === 'string' ? { type: /\/(FeatureServer|MapServer)(\/\d+)?\/?$/i.test(o) ? 'featureservice' : 'geojson', url: o } : o;
+	var type = o.type || 'geojson';
+	var layer = new DataLayer(this, o);
+	if (!o.internal) { mxn.policy.check(this.api, type === 'csv' ? 'csv' : type); }
+	this.dataLayers.push(layer);
+
+	var native = this.providerHook('dataNative', [layer], undefined);
+	if (native !== undefined) {
+		// drawn by the provider (ArcGIS FeatureLayer, WMS image, tile layer, KML ...)
+		layer.native = true;
+		if (!layer.handle || (native && !native.then)) { layer.handle = native && native.then ? layer.handle : native; }
+		layer.ready = Promise.resolve(native && native.then ? native : null).then(function () {
+			layer.applyZoomRange();
+			if (o.zoomTo) { layer.zoomTo(); }
+			layer.loaded.fire({ layer: layer });
+			ms.dataLayerAdded.fire({ layer: layer });
+			return layer;
+		});
+		return layer;
+	}
+	if (mxn.data.serverRendered.indexOf(type) >= 0) {
+		if (type === 'xyz') {
+			layer.tileMap = this.addTileMap(new mxn.TileMap({ url: o.url, name: layer.id, type: mxn.Mapstraction.TileType.OVERLAY,
+				options: { label: layer.name, attribution: o.attribution || '', opacity: layer.opacity, subdomains: o.subdomains || null } }));
+			layer.tileMap.show();
+			layer.native = true;
+			layer.ready = Promise.resolve(layer);
+			return layer;
+		}
+		var err = mxn.ProviderError(this.api + ' cannot draw "' + type + '" layers', 'unsupported');
+		layer.ready = Promise.reject(err);
+		layer.ready['catch'](function () { });
+		return layer;
+	}
+	var loader = mxn.data.loaders[type];
+	if (!loader) { throw new Error('Unknown data layer type "' + type + '"'); }
+	if (type === 'geojson' && o.data && typeof o.data === 'object') {
+		// inline data is attached synchronously so features added right away (graphics, tests) are not lost
+		layer.features = normalise(o.data);
+		o.data = layer.features;
+	}
+	layer.ready = loader(o, this).then(function (fc) {
+		layer.features = normalise(fc);
+		if (o.where) { layer.filter(o.where); } else { layer.redraw(); }
+		if (o.zoomTo) { layer.zoomTo(); }
+		layer.loaded.fire({ layer: layer, count: layer.features.features.length });
+		ms.dataLayerAdded.fire({ layer: layer });
+		return layer;
+	});
+	return layer;
+};
+
+/** finds a data layer by id or (case-insensitive) name */
+MS.getDataLayer = function (idOrName) {
+	if (!this.dataLayers) { return null; }
+	if (idOrName instanceof DataLayer) { return idOrName; }
+	var key = String(idOrName).toLowerCase();
+	for (var i = 0; i < this.dataLayers.length; i++) {
+		var l = this.dataLayers[i];
+		if (l.id.toLowerCase() === key || String(l.name).toLowerCase() === key) { return l; }
+	}
+	for (var j = 0; j < this.dataLayers.length; j++) {
+		if (String(this.dataLayers[j].name).toLowerCase().indexOf(key) >= 0) { return this.dataLayers[j]; }
+	}
+	return null;
+};
+
+MS.listDataLayers = function () {
+	return (this.dataLayers || []).filter(function (l) { return !l.options.internal; }).map(function (l) {
+		return { id: l.id, name: l.name, type: l.type, count: l.native ? null : l.features.features.length, visible: l.visible, selected: l.selectedCount(),
+			filter: l.filterWhere, opacity: l.opacity };
+	});
+};
+
+MS.removeDataLayer = function (idOrName) {
+	var l = this.getDataLayer(idOrName);
+	if (l) { l.remove(); }
+	return !!l;
+};
+
+MS.clearAllSelections = function () {
+	(this.dataLayers || []).forEach(function (l) { if (l.selectedCount()) { l.clearSelection(); } });
+};
+
+/** map clicks select features of a layer (opts.add keeps the previous selection); call with null to stop */
+MS.enableSelectByClick = function (idOrName, opts) {
+	var l = idOrName ? this.getDataLayer(idOrName) : null;
+	this.dataClickMode = l ? { layer: l, add: !!(opts && opts.add) } : null;
+	return !!l;
+};
+
+/** map scale denominator <-> zoom level (Web Mercator at the equator, 96 dpi) */
+mxn.scaleToZoom = function (scale) { return Math.log(591657527.591555 / scale) / Math.LN2; };
+mxn.zoomToScale = function (zoom) { return 591657527.591555 / Math.pow(2, zoom); };
+
+})();

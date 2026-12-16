@@ -1,0 +1,91 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<title>Demo Microsoft Bing Maps - 3D Location</title>
+<meta http-equiv="content-language" content="es" />
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+
+<link rel="shortcut icon" href="favicon_ev.ico" type="image/x-icon" />
+<link type="text/css" rel="stylesheet" media="all" href="../style_ev.css" />
+<link type="text/css" rel="stylesheet" media="all" href="../layout_ev.css" />
+
+<script src="../../javascript/mxn.js" type="text/javascript"></script>
+<script src="../../javascript/mxn.core.js" type="text/javascript"></script>
+<script src="../../javascript/mxn.3d.js" type="text/javascript"></script>
+<script src="http://mvn.idelab.uva.es/idelabmapstraction/javascript/microsoft/mxn.microsoft.core.js"	type="text/javascript"></script>
+<script src="../../javascript/microsoft/mxn.microsoft.3d.js" type="text/javascript"></script>
+
+<script type="text/javascript" src="http://ecn.dev.virtualearth.net/mapcontrol/mapcontrol.ashx?v=6.2"></script>
+
+
+</head>
+
+<body class="layout-front not-logged-in page-node node-type-page one-sidebar sidebar-right">
+
+<div id="wrap">
+<div id="top"></div>
+
+<div id="header">
+<div class="logo"><img src="../EVirtual_IDELab_logo.png" alt="Inicio"><br></div>
+
+<div class="clear"></div>
+</div>
+<!-- END div#header -->
+
+<div id="content"><br />
+<div id="left"><!-- main content -->
+
+<h1 class="page-title">Demo Microsoft Bing Maps - 3D Location</h1>
+
+
+<div id="node-38" class="node node-page">
+
+<div class="content clear-block">
+<div id="mapstraction"
+	style="position: relative; height: 400px; width: 550px; float: left;"></div>
+<script type="text/javascript">
+      var map = new mxn.Mapstraction3D('mapstraction','microsoft3D');	  
+  	  map.setCenterAndAltitude(new mxn.LatLonPoint(-41.8, 146.7), 900000);
+</script>
+</div>
+
+</div>
+<br/>
+</div>
+
+<!-- right sidebar region -->
+<div id="right" class="sidebar"><br><br>
+<ul>
+	<!-- include mapstraction calls here -->
+    <li><table><tr><td><a href="javascript:alert('pitch is ' + map.getPitch());">get pitch</a></td><td><a href="javascript:map.setPitch( map.getPitch()+5 );">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;+</a></td><td><a href="javascript:map.setPitch( map.getPitch()-5 );">&nbsp;&nbsp;-</a></td></tr></table></li>
+    <li><table><tr><td><a href="javascript:alert('heading is ' + map.getHeading());">get heading</a></td><td><a href="javascript:map.setHeading( map.getHeading()+5 );">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;+</a></td><td><a href="javascript:map.setHeading( map.getHeading()-5 );">&nbsp;&nbsp;-</a></td></tr></table></li>
+    <li><table><tr><td><a href="javascript:alert('field of view is ' + map.getFieldOfView());">get field of view</a></td><td><a href="javascript:map.setFieldOfView( map.getFieldOfView()+5 );">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;+</a></td><td><a href="javascript:map.setFieldOfView( map.getFieldOfView()-5 );">&nbsp;&nbsp;-</a></td></tr></table></li>
+    <li><table><tr><td><a href="javascript:alert('altitude is ' + map.getAltitude() + ' meters');">get altitude</a></td><td><a href="javascript:map.setAltitude( map.getAltitude()+20 );">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;+</a></td><td><a href="javascript:map.setAltitude( map.getAltitude()-20 );">&nbsp;&nbsp;-</a></td></tr></table></li>
+</ul>
+<br/><br/>
+<img src="http://wiki.flightgear.org/images/d/df/Heading_Roll_Pitch_3D.jpg" width="200" height="150" border="0" />
+<br/><br/>
+<img src="http://www.geodetic.com/OriginalImages/field%20hi%20res.jpg" width="200" height="100" border="0" />
+</div>
+
+
+
+<div class="clear"></div>
+<br />
+<br />
+</div>
+
+
+<div id="bottom">
+<div id="footer-message">
+<p align="center">Grupo IDELab de la Universidad de Valladolid</p>
+</div>
+</div>
+</div>
+
+</body>
+</html>
+

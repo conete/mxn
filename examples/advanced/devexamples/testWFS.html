@@ -1,0 +1,114 @@
+<html xmlns="http://www.w3.org/1999/xhtml">
+    <head>
+        <title>OpenLayers Vector Behavior Example</title>
+        <link rel="stylesheet" href="../theme/default/style.css" type="text/css" />
+        <link rel="stylesheet" href="style.css" type="text/css" />
+
+        <script src="http://localhost/OpenLayers/lib/OpenLayers.js"></script>
+        
+        <script src="../javascript/mxn.js" type="text/javascript"></script>
+        <script src="../javascript/mxn.core.js" type="text/javascript"></script>
+        <script src="../javascript/openlayersAdapter.js" type="text/javascript"></script>
+        <script type="text/javascript">
+            var map;
+        
+            function init() {
+                OpenLayers.ProxyHost= "/cgi-bin/proxy.cgi?url=";
+                map = new OpenLayers.Map('map');
+                map.addControl(new OpenLayers.Control.LayerSwitcher());
+                var wms = new OpenLayers.Layer.WMS(
+                    "OpenLayers WMS", "http://labs.metacarta.com/wms/vmap0",
+                    {layers: 'basic'}
+                );
+
+                var layer = new OpenLayers.Layer.Vector("WFS", {
+                    strategies: [new OpenLayers.Strategy.BBOX()],
+                    protocol: new OpenLayers.Protocol.WFS({
+                        url:  "http://demo.opengeo.org/geoserver/wfs",
+                        featureType: "tasmania_roads",
+                        featureNS: "http://www.openplans.org/topp"
+                    })
+                });
+                var saveStrategy = new OpenLayers.Strategy.Save({auto:true})
+                
+                var layer2 = new OpenLayers.Layer.Vector("WFS", {
+                  strategies: [new OpenLayers.Strategy.BBOX(),saveStrategy],
+                  protocol: new OpenLayers.Protocol.WFS({
+                    /*url:  "http://itastdevserver.tel.uva.es/geoserver/ows",
+                    featureType: "tasmania_roads",
+                    featureNS: "http://www.openplans.org/topp"*/
+                      url:  "http://itastdevserver.tel.uva.es/geoserver/ows",
+                      featureType: "tasmania_roads_pablo",
+                      featureNS: "http://idelab.uva.es"
+                  })
+              });
+                var edit = new OpenLayers.Control.ModifyFeature(layer2);
+                map.addControl(edit);
+                edit.activate();
+                              
+                layer2.events.register("loadend",layer,function(e){
+                  //var feature = e.object.getFeatureById(e.object.features[0].id);
+                  //alert("hola2 "+e.object.getFeatureById(e.object.features[0].id).geometry.toString())
+                  var features = e.object.features;
+                  /*if (features.length > 0){
+                    var point = new OpenLayers.Geometry.Point(0,0);
+                    features[0].geometry = point;
+                    layer.drawFeature(features[0]);
+                  }*/
+                 })
+
+                var params = { typename: "states" };
+                var options = {};
+
+                // WFS Layer creation
+               var layer3 = new OpenLayers.Layer.WFS( "WFS",
+                          "http://itastdevserver.tel.uva.es:8888/geoserver/ows?",
+                          params, options );
+                map.addLayers([wms,layer2]);
+                //var adapter = new OpenlayersAdapter(null);
+                map.setCenter(new OpenLayers.LonLat(146.7, -41.8), 5);
+                //layer.setMap(adapter);
+                //layer.strategies[0].update();
+                //layer2.events.register("loadend",layer,function(e){
+                //layer2.addFeatures([new OpenLayers.Feature.Vector(new OpenLayers.Geometry.Point(40,-3))]);});
+ /*         if (map instanceof Openlayers)
+            var OpenlayersAdaptor =map;
+          else
+            var openLayersAdaptor= new
+             
+                layer.setMap(openLayersAdaptor);
+                // add the layer
+               // map.addLayers([wms,layer]);
+                map.setCenter(new OpenLayers.LonLat(146.7, -41.8), 0);
+
+
+                //evento refresh
+                openLayersAdaptor.extent=mxn.getBounds();
+                openjLayers
+
+                layer.update();
+
+                sincronizarVectoresenMapstraction();
+                fireevent...*/
+                
+            }
+        </script>
+
+    </head>
+    <body onload="init()">
+        <h1 id="title">Vector Behavior Example</h1>
+        <p id="shortdesc">
+            Uses a BBOX strategy, WFS protocol, and GML format.
+        </p>
+        <div id="map" class="smallmap"></div>
+        <div id="docs">
+            <p>The vector layer shown uses the BBOX strategy, the WFS protocol,
+            and the GML format.  The BBOX strategy fetches features within a
+            bounding box.  When the map bounds invalidate the data bounds,
+            another request is triggered.  The WFS protocol gets features
+            through a WFS request.  The GML format is used to serialize
+            features.</p>
+
+        </div>
+    </body>
+</html>

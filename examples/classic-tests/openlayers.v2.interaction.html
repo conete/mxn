@@ -1,0 +1,312 @@
+
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+    <title>OpenLayers Graphics</title>
+   
+    <script src='http://openlayers.org/api/OpenLayers.js'></script>  
+    
+	<!--script src="http://mvn.idelab.uva.es/idelabmapstraction/downloads/1.0/idelabmapstraction.js" type="text/javascript"></script-->
+	<script src="../../source/mxn.js" type="text/javascript"></script>
+    <script src="../_variations/ideLab/mxn-idelab/source/mxn.core.js" type="text/javascript"></script>
+    <script src="../../source/mxn.interactive.impl.js" type="text/javascript"></script>
+    <script src="../../source/mxn.generic.interactive.impl.js" type="text/javascript"></script>
+	<script src="../../source/mxn.interactive.adapt.js" type="text/javascript"></script>
+    <!--script src="../_variations/ideLab/mxn-idelab/source/mxn.openlayers.core.js" type="text/javascript"></script>
+    <script src="../_variations/ideLab/mxn-idelab/source/mxn.openlayers.interactive.impl.js" type="text/javascript"></script-->   
+	<script src="../../source/mxn.openlayers.core.js" type="text/javascript"></script>
+	<script src="../../source/mxn.openlayersv2.interactive.js" type="text/javascript"></script>   
+
+	
+</head>
+<body>
+	<h1>Examples-Adding OpenLayers Features</h1>
+	<div id="mapDiv" style="position:relative;  height: 400px; width:600px; float:left;"></div>	
+	  <div class="" style="float:left; margin-left:30px;">	  
+
+		<table>
+			<tr><td>
+			<ul>
+			  <li><a href="javascript:mapInteract.setBounds( new mxn.BoundingBox(51.9,-4.3,52.25,-3.75) );">click me to set bounds</a></li>
+			  <li><a href="javascript:alertBounds();">click me to get bounds</a> </li>
+			  <li><a href="javascript:mapInteract.setZoom( mapInteract.getZoom()-1 );">click me to decrement zoom</a></li>
+			  <li><a href="javascript:mapInteract.setZoom( mapInteract.getZoom()+1 );">click me to increment zoom</a></li>
+			  <li><a href="javascript:alert('zoom is ' + mapInteract.getZoom());">click me to get zoom</a></li>
+			  <li><a href="javascript:getCenter();">click me to getCenter</a></li>
+			  <li><a href="javascript:mapInteract.setCenter(new mxn.LatLonPoint(52,0));">click me to setCenter</a></li>
+			  <li><a href="javascript:mapInteract.setCenter(new mxn.LatLonPoint(38.404196,-123.008194), {pan: true});">click me to pan to center</a></li>
+			  <li><a href="javascript:mapInteract.addControls({zoom:true, map_type:true, pan: true});">click me to add controls</a></li>
+			  <li><a href="javascript:mapInteract.addControls({});">click me to remove controls</a></li>
+			  <li><a href="javascript:mapInteract.addControls({legend:true});">click me to open legend controls</a></li>
+			  <li><a href="javascript:mapInteract.resizeTo('100px','200px');">click me to resize</a></li>
+			<h3>Interactive Functions</h3>
+			  <li><a href="javascript:mapInteract.addFeature('point');">add a Marker</a></li>
+			  <li><a href="javascript:mapInteract.addFeature('linestring');">add a Linestring</a></li>
+			  <li><a href="javascript:mapInteract.addFeature('polygon');">add a Polygon</a></li>
+			  <li><a href="javascript:EnableEdits();">Enable Editing</a></li>
+			  <li><a href="javascript:DisableEdits();">Disable Editing</a></li>
+			  <li><a href="javascript:addKML();">Add KML Data</a></li>
+			  <li><a href="javascript:toggleKML();">Toggle KML Layer</a></li>
+			  <li><a href="javascript:addGeoRss();">Add GeoRSS Data</a></li>
+			  <li><a href="javascript:toggleGeoRSS();">Toggle GeoRSS Layer</a></li>
+			  <li><a href="javascript:addWFS1();">Add WFS layer: boundless</a></li>
+			  <li><a href="javascript:addWFS2();">Add WFS layer: ESS Geoserver</a></li>
+			  <li><a href="javascript:editWFS();">Edit WFS layer: ESS Geoserver</a></li>
+			  
+			  
+			</ul>
+			</td></tr>
+		</table> 
+	</div>
+	
+	
+
+	
+<script type="text/javascript">
+	
+
+	
+
+
+ 	
+function EnableEdits(){
+
+	
+		//Adding etiting events
+	mapInteract.markerChanged.addHandler(editPoint);
+	mapInteract.polylineChanged.addHandler(editPoly);
+	mapInteract.markerAdded.removeHandler(addPoint);
+	mapInteract.polylineAdded.removeHandler(addPoly);
+	mapInteract.diactivateAdd();
+	mapInteract.activateEdition();	
+}
+
+function DisableEdits(){
+	
+		//Adding etiting events
+	mapInteract.markerChanged.removeHandler(editPoint);
+	mapInteract.polylineChanged.removeHandler(editPoly);
+	mapInteract.markerAdded.addHandler(addPoint);
+	mapInteract.polylineAdded.addHandler(addPoly);
+	mapInteract.deactivateEdition();	
+}
+
+var addPoint = function(event,map,marker){
+	console.log(2);
+	alert('Marker added at: '+marker.marker.location.lat+' , '+marker.marker.location.lon)
+	
+}
+
+var addPoly = function(event,map,polyline){	  
+	console.log(1);
+	if(saveWFS){
+		//WFSLayer1.commit([],[],WFSLayer1.modifiedFeatures);
+		console.log("writing it:");
+		WFSLayer1.commit([],[],polyline);
+	}
+	alert('Polyline added: it has '+polyline.polyline.points.length+' vertices')
+	
+}
+
+var editPoint = function(event,map,marker){
+	alert('Marker added at: '+marker.marker.location.lat+' , '+marker.marker.location.lon)
+}
+
+var editPoly = function(event,map,polyline){	  
+	alert('Polyline added: it has '+polyline.polyline.points.length+' vertices')
+}
+
+getCenter = function() {
+	var center = mapInteract.getCenter();
+	alert(center.lat + " " + center.lon);
+}
+alertBounds = function() { 
+	var bounds = mapInteract.getBounds();
+	var sw = bounds.getSouthWest();
+	var ne = bounds.getNorthEast();
+	alert(sw.lat + " " + sw.lon + " " + ne.lat + " " + ne.lon);
+}
+
+	
+// initialise the map with your choice of API
+var mapInteract = new mxn.MapstractionInteractive('mapDiv','openlayers');
+
+mapInteract.setCenterAndZoom(new mxn.LatLonPoint(-112.169, 36.099),1);
+
+//Adding map events
+mapInteract.markerAdded.addHandler(addPoint);
+mapInteract.polylineAdded.addHandler(addPoly);
+	
+var layerKML;
+toggleKML = function() { layerKML.toggle() };
+addKML = function() { 	
+	//var layerKML = new mxn.XMLLayer("Suns","http://dev.openlayers.org/releases/OpenLayers-2.13.1/examples/kml/lines.kml");
+	layerKML = new mxn.XMLLayer("Suns","data/lines.kml");
+	mapInteract.addXMLLayer(layerKML);
+}
+
+var layerGeoRSS;
+toggleGeoRSS = function() { layerGeoRSS.toggle() };
+addGeoRss = function() { 		
+    //layers[i]["GeoRSS"] = new mxn.XMLLayer("Demo","http://itastdevserver.tel.uva.es/sample.xml");
+	//var layerGeoRSS = new mxn.XMLLayer("Demo","dev.openlayers.org/examples/georss.xml");
+	layerGeoRSS = new mxn.XMLLayer("Demo","data/georss.xml");
+    mapInteract.addXMLLayer(layerGeoRSS);
+}
+	
+	
+var layerWFS1;
+toggleGeoRSS = function() { layerGeoRSS.toggle() };
+addGeoRss = function() { 		
+    //layers[i]["GeoRSS"] = new mxn.XMLLayer("Demo","http://itastdevserver.tel.uva.es/sample.xml");
+	//var layerGeoRSS = new mxn.XMLLayer("Demo","dev.openlayers.org/examples/georss.xml");
+	layerGeoRSS = new mxn.XMLLayer("Demo","data/georss.xml");
+    mapInteract.addXMLLayer(layerGeoRSS);
+}
+
+
+var WFSLayerUs;
+addWFS1 = function() { 	
+	//var renderer = OpenLayers.Util.getParameters(window.location.href).renderer;
+    //renderer = (renderer) ? [renderer] : OpenLayers.Layer.Vector.prototype.renderers;
+
+	WFSLayerUs= new mxn.WFSLayer("WFS",[new OpenLayers.Strategy.BBOX(),new OpenLayers.Strategy.Save()],{
+        url: "http://demo.boundlessgeo.com/geoserver/wfs",
+		featureType: "states",
+		featureNS: "http://www.openplans.org/topp"
+	});
+	mapInteract.addVectorLayer(WFSLayerUs);
+}
+
+var WFSLayer1;
+addWFS2 = function() { 	
+
+	//mapInteract.setCenterAndZoom(new mxn.LatLonPoint(103.8,1.3),5);
+
+	//srsName: "EPSG:3857",
+	WFSLayer1= new mxn.WFSLayer("WFS",[new OpenLayers.Strategy.BBOX(),new OpenLayers.Strategy.Save()],{
+		version: "1.1.0",
+		url: "http://192.168.1.93:8080/geoserver/wfs",
+		featureType: "Ex02_prop_geo_4326",
+		srsName: 'EPSG:4326',  //3857
+		//bbox: extent.join(',') + ',EPSG:3857',
+		featureNS: "ECP",
+		geometryName: "Feature"	
+	});
+	mapInteract.addVectorLayer(WFSLayer1);
+}
+
+
+var saveWFS = false;
+editWFS = function(){
+	//saveWFS = true;
+	//return;
+	console.log("editWFS");
+/*
+      var marker = new mxn.Marker(new mxn.LatLonPoint(40,-3));
+      var points = [];
+      point = new mxn.LatLonPoint(30.0, -3.5)
+      points.push(point);
+      point = new mxn.LatLonPoint(31.0, -2.5)
+      points.push(point);
+      point = new mxn.LatLonPoint(30.0, -1.5)
+      points.push(point);
+      point = new mxn.LatLonPoint(31.0, -0.5)
+      points.push(point);
+      var poly = new mxn.Polyline(points);
+      var feature = new OpenLayers.Feature.Vector(new OpenLayers.Geometry.Point(0,0));*/
+      //feature.fid = "tasmania_roads_test.1";
+      //WFSLayer1.layer.addFeatures([feature])
+     /* var pointList = [];
+            var newPoint = new OpenLayers.Geometry.Point(0,0);
+            for(var p=0; p<15; ++p) {
+                newPoint = new OpenLayers.Geometry.Point(newPoint.x + Math.random()*10,
+                                                         newPoint.y + Math.random()*10);
+                pointList.push(newPoint);
+            }
+            var lineFeature = new OpenLayers.Feature.Vector(new OpenLayers.Geometry.MultiLineString(
+                new OpenLayers.Geometry.LineString(pointList)));
+            WFSLayer1.layer.addFeatures([lineFeature])
+      
+      //WFSLayer1.layer.removeFeatures([WFSLayer1.layer.features[0]])
+      lineFeature.state = OpenLayers.State.INSERT;
+      
+      alert(WFSLayer1.layer.features[0].state);
+      WFSLayer1.layer.strategies[1].activate();
+      WFSLayer1.layer.strategies[1].save();
+      /*WFSLayer1.addMarker(marker);
+      WFSLayer1.addPolyline(poly);*/
+      WFSLayer1.addFeature("linestring");console.log("linestring");
+      WFSLayer1.activateEdition();console.log("editWFS2");
+	  
+	  
+      WFSLayer1.featuremodified.addHandler(function(){
+        alert(WFSLayer1.layer.geometryType);
+        //WFSLayer1.deactivateEdition();
+        //feat = WFSLayer1.layer.features[1];
+        //WFSLayer1.layer.features[1].state = OpenLayers.State.DELETE;
+        //WFSLayer1.layer.removeFeatures([WFSLayer1.layer.features[1]]);
+        //alert(WFSLayer1.layer.features[0].state);
+        //WFSLayer1.layer.strategies[1].activate();
+        //WFSLayer1.layer.strategies[1].save([feat]);
+        WFSLayer1.commit([],[],WFSLayer1.modifiedFeatures);
+        //WFSLayer1.layer.strategies[1].save([feature]);
+        //WFSLayer1.addFeature('point');
+      })
+      WFSLayer1.featureadded.addHandler(function(event,layer,feature){var pp=0;
+		console.log("HTML.WFSLayer1.featureadded.addHandler"+pp++ + "feature:");
+        var points = []
+		console.log(feature);
+        for (var i in feature.points){
+          points.push(new OpenLayers.Geometry.Point(feature.points[i].lon,feature.points[i].lat));
+        }console.log("HTML.WFSLayer1.featureadded.addHandler"+pp++);
+        line = new OpenLayers.Geometry.LineString(points);console.log("HTML.WFSLayer1.featureadded.addHandler"+pp++);
+        feat = new OpenLayers.Feature.Vector(line);//new OpenLayers.Geometry.MultiLineString(line));console.log("HTML.WFSLayer1.featureadded.addHandler"+pp++);
+        feat.state = OpenLayers.State.INSERT;console.log("HTML.WFSLayer1.featureadded.addHandler"+pp++);
+        /*feature.setAttribute('feature',feat);console.log("HTML.WFSLayer1.featureadded.addHandler"+pp++);
+        feature.setAttribute('Geometry',line);console.log("HTML.WFSLayer1.featureadded.addHandler"+pp++ + "feat:");*/
+		feature.setAttribute('Feature',line);
+		console.log(feat);
+        WFSLayer1.commit([feat],[],[]); console.log("HTML.WFSLayer1.featureadded.addHandler"+pp++);
+        if(feature instanceof mxn.Marker) {
+			WFSLayer1.invoker.go('removeMarker',[feature]);console.log("HTML.WFSLayer1.featureadded.addHandler"+pp++ +"instanceof mxn.Marker");
+		}else {console.log("HTML.WFSLayer1.featureadded.addHandler"+pp++ +"!instanceof mxn.Marker");
+          for (var i in feature.markers){
+            WFSLayer1.invoker.go('removeMarker',[feature.markers[i]]);
+          }
+          WFSLayer1.invoker.go('removePolyline',[feature]);
+          }
+      });
+      WFSLayer1.featureremoved.addHandler(function(){
+        alert(WFSLayer1.layer.geometryType+'removed');
+        //WFSLayer1.deactivateEdition();
+        //feat = WFSLayer1.layer.features[1];
+        //WFSLayer1.layer.features[1].state = OpenLayers.State.DELETE;
+        //WFSLayer1.layer.removeFeatures([WFSLayer1.layer.features[1]]);
+        //alert(WFSLayer1.layer.features[0].state);
+        //WFSLayer1.layer.strategies[1].activate();
+        //WFSLayer1.layer.strategies[1].save([feat]);
+        WFSLayer1.commit([],WFSLayer1.removedFeatures,[]);
+        WFSLayer1.removedFeatures = [];
+        //WFSLayer1.layer.strategies[1].save([feature]);
+        //WFSLayer1.addFeature('point');
+      })
+	  
+      /*WFSLayer1.featureadded.addHandler(function(event,layer,feature){alert('added '+feature.pllID)});
+      WFSLayer1.featureremoved.addHandler(function(event,layer,feature){alert('removed '+feature.pllID)});
+      WFSLayer1.featuremodified.addHandler(function(event,layer,feature){alert('modified '+feature.pllID)});*/
+      /*WFSLayer1.loadend.addHandler(function(event,layer,features){alert(features.length)})
+      WFSLayer1.featureselected.addHandler(function(event,layer,feature){alert(feature.pllID)})*/	  
+      //this.controls['draw_'+feature].events.register('featureadded',this.controls['draw_'+feature],feature_added);
+      //setTimeout("map.removeVectorLayer(WFSLayer1)",10000);
+
+
+}
+	
+	
+
+</script> 
+
+</body>
+</html>
+

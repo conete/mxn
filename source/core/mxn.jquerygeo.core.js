@@ -1,0 +1,882 @@
+mxn.register('jquerygeo', {
+
+Mapstraction: {
+	
+	init: function(element, api, properties) {
+	  	  
+		var self = this;
+		this.layers = {};
+		this.overlays = {};
+		this.features = [];
+		this.currentMap = {};
+		this.currentMap.type = mxn.Mapstraction.ROAD;
+		
+		this.defaultBaseMaps = [
+			{
+				mxnType: mxn.Mapstraction.ROAD,
+				providerType: 'mxn.BaseMapProviders.OpenStreetMap',
+				nativeType: false
+			},
+			{
+				mxnType: mxn.Mapstraction.SATELLITE,
+				providerType: 'mxn.BaseMapProviders.Esri.WorldImagery',
+				nativeType: false
+			},
+			{
+				mxnType: mxn.Mapstraction.HYBRID,
+				providerType: 'mxn.BaseMapProviders.Esri.WorldTopoMap',
+				nativeType: false
+			}
+		];
+		this.initBaseMaps();
+		
+	  $(function() {	  
+		
+	
+		//TODO: integrate services in mxn.basemap and defaultBaseMaps
+		var services = [
+			{
+			  id: "osm",
+			  type: "tiled",
+			  src: function (view) {
+				return "//" + String.fromCharCode(97 + (view.index % 3)) + ".tile.openstreetmap.org/" + view.zoom + "/" + view.tile.column + "/" + view.tile.row + ".png";
+			  },
+			  attr: '&copy; <a href="http://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors'
+			},
+
+			// define a second service as a layer on top of the basemap
+			// we use this service as the target when "target" is set to service in this demo
+			{
+			  id: "broadband-speedtest",
+			  type: "tiled",
+			  src: "http://www.broadbandmap.gov/StamenTiles/speedtest/speedtest/download/{{:zoom}}/{{:tile.column}}/{{:tile.row}}.png",
+			  attr: "Speed Test data maintained by the NTIA, in collaboration with the FCC"
+			}
+		  ];
+
+		/*for (var i=0; i<this.customBaseMaps.length; i++) {
+			this.layers[this.customBaseMaps[i].label] = this.customBaseMaps[i].tileMap.prop_tilemap;
+			if (this.customBaseMaps[i].label == this.currentMap.type) {
+				this.currentMap.baselayer = this.customBaseMaps[i];
+			}
+		}*/
+
+		
+		var options = {
+			zoomControl: false,			// 'pure' Leaflet
+			zoomsliderControl: false,	// added in as default by Leaflet.zoomslider
+			panControl: false			// added in as default by Leaflet.Pancontrol
+		};
+
+		/*
+		var hasOptions = (typeof properties !== 'undefined' && properties !== null);
+		if (hasOptions) {
+			if (properties.hasOwnProperty('center') && null !== properties.center) {
+				options.center = properties.center.toProprietary(this.api);
+			}
+			
+			if (properties.hasOwnProperty('map_type') && null !== properties.map_type) {
+				this.currentMap.type = properties.map_type;
+			}
+			
+			var defaultMap = this.getDefaultBaseMap(this.currentMap.type);
+			if (defaultMap !== null)
+			{
+				this.currentMap.baselayer = this.getCustomBaseMap(defaultMap.providerType);
+				options.layers = [this.currentMap.baselayer.tileMap.prop_tilemap];
+			}
+
+			if (properties.hasOwnProperty('zoom')  && null !== properties.zoom) {
+				options.zoom = properties.zoom;
+			}
+		}*/
+
+	
+		  // create a map
+		var map = this.maps[api] = $(element).geomap({
+			// add a cursor for our custom mode: remove
+			cursors: { remove: "crosshair" },
+			services: services,
+			center: [ -89.34, 38.84 ],
+			zoom: 5,
+			zoomMin: 3,
+			zoomMax: 10/*,
+			loadstart: function( ) {			  
+			  $("#indicator").show( );
+			},
+			loadend: function( ) {
+			  $("#indicator").hide( );
+			},
+			bboxchange: function( e, geo ) {
+			  updateInfo( );
+			},    
+			shape: function( e, geo ) {
+			  if ( map.geomap( "option", "mode" ).substr( 0, 3 ) == "dra" ) {
+				var drawStyle = $.extend( { }, map.geomap( "option", "drawStyle" ) );
+
+				// grab the label (if any) from the input
+				var label = $( "#shapeLabels input" ).val( );
+
+				// append the shape using that style
+				// however, depending on which target is checked, we will append the shape to either the map widget itself or a specific map service
+				if ( $( "#clickTargetWidget" ).is( ":checked" ) ) {
+				  // if the map is our target, just append the shape to the map
+				  // if there's a label entered, used it
+				  map.geomap( "append", geo, drawStyle, label );
+				} else {
+				  // otherwise, grab a reference to a service
+				  // ( by id in this case ) and append the shape to that
+				  // the value of the remaining radio buttons matches the id of a service
+				  // if there's a label entered, used it
+				  var serviceToAppend = $( "#" + $( "input[name='clickTarget']:checked" ).val( ) );
+
+				  $( serviceToAppend ).geomap( "append", geo, drawStyle, label );
+
+				  // also note, that the label is controlled seperately from the shape, by CSS, rather than by jQuery Geo shapeStyle objects
+				  // if you look at the CSS, you will notice:
+				  //
+				  // #broadband-speedtest { color: purple; font-weight: bold; }
+				  //
+				  // which makes all labels on the speedtest service blue text
+				}
+			  }
+			},
+			
+			click: function( e, geo ) {
+			  if ( map.geomap( "option", "mode" ) == "remove" ) {
+				// when the user clicks the map while in our custom mode, remove,
+				// we will search for shapes on either the map widget itself
+				// (and, by design, all map services) or a single, specific map service
+
+				// we'll use a nice, fat 5px radius for the searches here, that's what the (, 5) is below
+
+				// however, in this demo, we remove any shapes found from either the map or service
+
+				// if the map is our target, grab the map reference
+				// otherwise, grab a reference to a service, in this case, by id
+				var target = $( "#clickTargetWidget" ).is( ":checked" ) ? map : $( "#" + $( "input[name='clickTarget']:checked" ).val( ) );
+
+				// by design, calling find on the map itself returns all shapes at that location
+				// even if they have been appended to a service
+				// when target is the service, find is limited to shapes that have been appended there
+				var shapes = target.geomap( "find", geo, 3 );
+
+				// even though we potentially found service-level shapes with the find method,
+				// calling remove on the map does not remove from all services
+				// however, here we're calling remove on the same target where we found the shapes
+				// (note: remove can take an array of shapes, which the find method returns)
+				target.geomap( "remove", shapes );
+			  }
+			}*/
+		  });
+		
+		
+		
+
+		//TODO integrate options
+		if (hasOptions && properties.hasOwnProperty('controls') && null !== properties.controls) {
+			self.addControls(properties.controls);
+		}
+
+		map.addEventListener('moveend', function(){
+			self.endPan.fire();
+		}); 
+		map.on("click", function(e) {
+			self.click.fire({'location': new mxn.LatLonPoint(e.latlng.lat, e.latlng.lng)});
+		});
+		map.on("popupopen", function(e) {
+			if (e.popup._source.mxnMarker) {
+			  e.popup._source.mxnMarker.openInfoBubble.fire({'bubbleContainer': e.popup._container});
+			}
+		});
+		map.on("popupclose", function(e) {
+			if (e.popup._source.mxnMarker) {
+			  e.popup._source.mxnMarker.closeInfoBubble.fire({'bubbleContainer': e.popup._container});
+			}
+		});
+		map.on('zoomend', function(e) {
+			self.changeZoom.fire();
+		});
+		
+		var layerHandler = function(e) {
+
+			var currmap = {};
+			for (var c=0; c<self.customBaseMaps.length; c++) {
+				if (e.type === 'baselayerchange' && self.customBaseMaps[c].label === e.name) {
+					currmap.map = self.customBaseMaps[c];
+					currmap.type = currmap.map.name;
+					break;
+				}
+				
+				else {
+					if (e.type === 'layeradd' && self.customBaseMaps[c].tileMap.prop_tilemap == e.layer) {
+						currmap.map = self.customBaseMaps[c];
+						currmap.type = currmap.map.name;
+						break;
+					}
+				}
+			}
+			
+			for (var d=0; d<self.defaultBaseMaps.length; d++) {
+				if (self.defaultBaseMaps[d].providerType === e.layerName) {
+					currmap.map = self.defaultBaseMaps[d];
+					currmap.type = currmap.mxnType;
+				}
+			}
+			
+			self.currentMap = currmap;
+		};
+		
+		map.on('baselayerchange', layerHandler);
+		map.on('layeradd', layerHandler);
+		
+		this.loaded[api] = true;
+		//leaflet does have a map.load event but its timing is not useful for mxn.
+		setTimeout(function () { self.load.fire(); }, 50);
+		
+	  });
+	},
+	
+	getVersion: function() {
+		return L.version;
+	},
+	
+	enableScrollWheelZoom: function () {
+		this.maps[this.api].scrollWheelZoom.enable();
+	},
+
+	disableScrollWheelZoom: function () {
+		this.maps[this.api].scrollWheelZoom.disable();
+	},
+
+	enableDragging: function() {
+		this.maps[this.api].dragging.enable();
+	},
+
+	disableDragging: function() {
+		this.maps[this.api].dragging.disable();
+	},
+
+	enableDoubleClickZoom: function () {
+		this.maps[this.api].doubleClickZoom.enable();
+	},
+
+	disableDoubleClickZoom: function () {
+		this.maps[this.api].doubleClickZoom.disable();
+	},
+
+	resizeTo: function (width, height) {
+		//TODO: move the first 2 lines to core? 
+		this.currentElement.style.width = width;
+		this.currentElement.style.height = height;
+		this.maps[this.api].invalidateSize();
+	},
+
+	addControl: function (control) {
+		var map = this.maps[this.api];
+		if (control !== null && typeof (control) !== "undefined") {
+			//Check its not already on the map, _map is an undocmented feature
+			if (!control._map)  {
+				map.addControl(control);
+			}
+		}
+		return control;
+	},
+
+	removeControl: function (control) {
+		var map = this.maps[this.api];
+		//Check its not already on the map, _map is an undocmented feature
+		if (control !== null && typeof (control) !== "undefined" && !!control._map) {
+			map.removeControl(control);
+		}
+	},
+
+	addSmallControls: function () {
+		this.controls.zoom = this.addControl(new L.Control.Zoom());
+	},
+
+	removeSmallControls: function() {
+		this.removeControl(this.controls.zoom);
+	},
+
+	addLargeControls: function () {
+		//Use zoomslider plugin if it is loaded
+		this.controls.zoom = this.addControl(L.Control.Zoomslider ? new L.Control.Zoomslider() : new L.Control.Zoom());
+	},
+
+	removeLargeControls: function () {
+		this.removeControl(this.controls.zoom);
+	},
+
+	addMapTypeControls: function () {
+		this.controls.map_type = this.addControl(new L.Control.Layers(this.layers, this.overlays, {
+			autoZIndex: false
+		}));
+	},
+
+	removeMapTypeControls: function() {
+		this.removeControl(this.controls.map_type);
+	},
+
+	addScaleControls: function () {
+		this.controls.scale = this.addControl(new L.Control.Scale());
+	},
+
+	removeScaleControls: function () {
+		this.removeControl(this.controls.scale);
+	},
+
+	addPanControls: function () {
+		if (L.Control.Pan) {
+			//If Pan module is loaded
+			this.controls.pan = this.addControl(new L.Control.Pan());
+		}
+	},
+	
+	removePanControls: function () {
+		this.removeControl(this.controls.pan);
+	},
+
+	addOverviewControls: function (zoomOffset) {
+		if (L.Control.MiniMap) {
+			// Code Health Warning
+			//
+			// Hack to fix L.Control.MiniMap when working with L.Control.Pan
+			// and L.Control.Zoomslider
+			// See https://github.com/Norkart/Leaflet-MiniMap/issues/11
+
+			L.Map.mergeOptions({
+				panControl: false,
+				zoomsliderControl: false
+			});
+
+			var bmOptions = this.currentMap.baselayer.tileMap.properties.options;
+
+			//Keep the layer within its zoom bounds by overriding the zoomOffset if necessary
+			if (zoomOffset > bmOptions.maxZoom - bmOptions.minZoom) {
+				zoomOffset = bmOptions.maxZoom - bmOptions.minZoom;
+			}
+
+			var minimap_opts = {
+				minZoom: bmOptions.minZoom,
+				maxZoom: bmOptions.maxZoom - zoomOffset
+			};
+
+			if (bmOptions.subdomains) {
+				minimap_opts.subdomains = bmOptions.subdomains;
+			}
+
+			var minimap_layer = new L.TileLayer(mxn.util.sanitizeTileURL(this.currentMap.baselayer.tileMap.properties.url), minimap_opts);
+			this.controls.overview = this.addControl(new L.Control.MiniMap(minimap_layer, {
+				toggleDisplay: true,
+				zoomLevelOffset: -zoomOffset
+			}));
+		}
+	},
+	
+	removeOverviewControls: function () {
+		this.removeControl(this.controls.overview);
+	},
+
+	setCenterAndZoom: function(point, zoom) { 
+		var map = this.maps[this.api];
+		var pt = point.toProprietary(this.api);
+		map.setView(pt, zoom); 
+	},
+	
+	addMarker: function(marker, old) {
+		var map = this.maps[this.api];
+		var pin = marker.toProprietary(this.api);
+		map.addLayer(pin);
+		this.features.push(pin);
+		return pin;
+	},
+
+	removeMarker: function(marker) {
+		var map = this.maps[this.api];
+		map.removeLayer(marker.proprietary_marker);
+	},
+	
+	declutterMarkers: function(opts) {
+		throw new Error('Mapstraction.declutterMarkers is not currently supported by provider ' + this.api);
+	},
+
+	addPolyline: function(polyline, old) {
+		var map = this.maps[this.api];
+		polyline = polyline.toProprietary(this.api);
+		map.addLayer(polyline);
+		this.features.push(polyline);
+		return polyline;
+	},
+
+	removePolyline: function(polyline) {
+		var map = this.maps[this.api];
+		map.removeLayer(polyline.proprietary_polyline);
+	},
+
+	getCenter: function() {
+		var map = this.maps[this.api];
+		var pt = map.getCenter();
+		return new mxn.LatLonPoint(pt.lat, pt.lng);
+	},
+
+	setCenter: function(point, options) {
+		var map = this.maps[this.api];
+		var pt = point.toProprietary(this.api);
+		if (options && options.pan) { 
+			map.panTo(pt, { animate: true });
+		}
+		else { 
+			map.setView(pt, map.getZoom(), true);
+		}
+	},
+
+	setZoom: function(zoom) {
+		var map = this.maps[this.api];
+		map.setZoom(zoom);
+	},
+	
+	getZoom: function() {
+		var map = this.maps[this.api];
+		return map.getZoom();
+	},
+
+	getZoomLevelForBoundingBox: function(bbox) {
+		var map = this.maps[this.api];
+		var bounds = new L.LatLngBounds(
+			bbox.getSouthWest().toProprietary(this.api),
+			bbox.getNorthEast().toProprietary(this.api));
+		return map.getBoundsZoom(bounds);
+	},
+
+	setMapType: function(mapType) {
+		var i;
+		var name = null;
+		var baselayer = null;
+		
+		if (this.currentMap.type === mapType) {
+			return;
+		}
+		
+		for (i=0; i<this.defaultBaseMaps.length; i++) {
+			if (this.defaultBaseMaps[i].mxnType === mapType) {
+				name = this.defaultBaseMaps[i].providerType;
+				baselayer = this.defaultBaseMaps[i];
+				break;
+			}
+		}
+		
+		if (name === null) {
+			name = mapType;
+		}
+
+		var layers = [];
+		var map = this.maps[this.api];
+		var foundMapType = false;
+		
+		for (i=0; i<this.customBaseMaps.length; i++) {
+			if (this.customBaseMaps[i].name === name) {
+				map.addLayer(this.customBaseMaps[i].tileMap.prop_tilemap, true);
+				baselayer = this.customBaseMaps[i];
+				foundMapType = true;
+			}
+			
+			else if (map.hasLayer(this.customBaseMaps[i].tileMap.prop_tilemap)) {
+				baselayer = this.customBaseMaps[i];
+				layers.push(this.customBaseMaps[i].tileMap.prop_tilemap);
+			}
+		}
+
+		if (foundMapType) {
+			this.currentMap.type = mapType;
+			this.currentMap.baselayer = baselayer;
+			for (i=0; i<layers.length; i++) {
+				map.removeLayer(layers[i]);
+			}
+			//TODO: If the Minimap is shown then remove and readd it to change the basemap in that too
+			if (this.controls.overview) {
+				var zoomOffset = -this.controls.overview.options.zoomLevelOffset;
+				this.removeOverviewControls();
+				this.addOverviewControls(zoomOffset);
+			}
+
+		}
+		
+		else {
+			throw new Error(this.api + ': unable to find definition for map type ' + mapType);
+		}
+	},
+
+	getMapType: function() {
+		return this.currentMap.type;
+	},
+
+	getBounds: function () {
+		var map = this.maps[this.api];
+		var box = map.getBounds();
+		var sw = box.getSouthWest();
+		var ne = box.getNorthEast();
+		return new mxn.BoundingBox(sw.lat, sw.lng, ne.lat, ne.lng);
+	},
+
+	setBounds: function(bounds){
+		var map = this.maps[this.api];
+		var sw = bounds.getSouthWest().toProprietary(this.api);
+		var ne = bounds.getNorthEast().toProprietary(this.api);
+		var newBounds = new L.LatLngBounds(sw, ne);
+		map.fitBounds(newBounds); 
+	},
+
+	addImageOverlay: function(id, src, opacity, west, south, east, north) {
+		var map = this.maps[this.api];
+		var imageBounds = [[west, south], [east, north]];
+		L.imageOverlay(src, imageBounds).addTo(map);
+	},
+
+	setImagePosition: function(id, oContext) {
+		throw new Error('Mapstraction.setImagePosition is not currently supported by provider ' + this.api);
+	},
+	
+	addOverlay: function(url, autoCenterAndZoom) {
+		throw new Error('Mapstraction.addOverlay is not currently supported by provider ' + this.api);
+	},
+
+	addTileMap: function(tileMap) {
+		return tileMap.toProprietary(this.api);
+	},
+
+	getPixelRatio: function() {
+		throw new Error('Mapstraction.getPixelRatio is not currently supported by provider ' + this.api);
+	},
+	
+	mousePosition: function(element) {
+		var map = this.maps[this.api];
+		var locDisp = document.getElementById(element);
+		if (locDisp !== null) {
+			map.on("mousemove", function(e) {
+				var loc = e.latlng.lat.toFixed(4) + '/' + e.latlng.lng.toFixed(4);
+				locDisp.innerHTML = loc;
+			});
+			locDisp.innerHTML = '0.0000 / 0.0000';
+		}
+	},
+
+	openBubble: function(point, content) {
+		var map = this.maps[this.api];
+		var newPoint = point.toProprietary(this.api);
+		var marker = new L.Marker(newPoint);
+		marker.bindPopup(content);
+		map.addLayer(marker);
+		marker.openPopup();
+		this.openInfoBubble.fire( { 'marker': this } );		
+	},
+
+	closeBubble: function() {
+		var map = this.maps[this.api];
+		map.closePopup();
+		this.closeInfoBubble.fire( { 'marker': this } );		
+	}
+},
+
+LatLonPoint: {
+	
+	toProprietary: function() {
+		return new L.LatLng(this.lat,this.lon);
+	},
+
+	fromProprietary: function(point) {
+		this.lat = point.lat();
+		this.lon = point.lng();
+	}
+	
+},
+
+Marker: {
+	
+	toProprietary: function() {
+		var self = this;
+		var thisIcon = null;
+		var iconObj = null;
+		
+		if (self.htmlContent) {
+			var options = {};
+			options.html = self.htmlContent;
+			options.className =  ''; //to override the default white square class
+			
+			if (self.iconAnchor) {
+				options.iconAnchor = new L.Point(self.iconAnchor[0], self.iconAnchor[1]);
+			}
+			iconObj = new L.divIcon(options); //Annoyingly extend doesn't work on divIcon.
+		}
+		else {
+			if (L.Icon.hasOwnProperty("Default")) {
+				thisIcon = L.Icon.Default;
+			}
+			else {
+				thisIcon = L.Icon;
+			}
+			if (self.iconUrl) {
+				thisIcon = thisIcon.extend({
+					options: {
+						iconUrl: self.iconUrl
+					}
+				});
+			}
+			if (self.iconSize) {
+				thisIcon = thisIcon.extend({
+					options: {
+						iconSize: new L.Point(self.iconSize[0], self.iconSize[1])
+					}
+				});
+			}
+			if (self.iconAnchor) {
+				thisIcon = thisIcon.extend({
+					options: {
+						iconAnchor: new L.Point(self.iconAnchor[0], self.iconAnchor[1])
+					}
+				});
+			}
+			if (self.iconShadowUrl) {
+				thisIcon = thisIcon.extend({
+					options: {
+						shadowUrl: self.iconShadowUrl
+					}
+				});
+			}
+			if (self.iconShadowSize) {
+				thisIcon = thisIcon.extend({
+					options: {
+						shadowSize: new L.Point(self.iconShadowSize[0], self.iconShadowSize[1])
+					}
+				});
+			}
+			iconObj = new thisIcon();
+		}
+		
+		var marker = new L.Marker(
+			this.location.toProprietary(this.api),
+			{ icon: iconObj }
+		);
+		(function(self, marker) {
+			marker.on("click", function (e) {
+				self.click.fire();
+			});
+		})(self, marker);
+		return marker;
+	},
+
+	openBubble: function() {
+		var pin = this.proprietary_marker;
+		if (this.infoBubble) {
+			pin.mxnMarker = this;
+			pin.bindPopup(this.infoBubble);
+			pin.openPopup();
+		}
+	},
+	
+	closeBubble: function() {
+		var pin = this.proprietary_marker;
+		pin.closePopup();
+	},
+
+	hide: function() {
+		var map = this.mapstraction.maps[this.api];
+		map.removeLayer(this.proprietary_marker);
+	},
+
+	show: function() {
+		var map = this.mapstraction.maps[this.api];
+		map.addLayer(this.proprietary_marker);
+	},
+	
+	isHidden: function() {
+		var map = this.mapstraction.maps[this.api];
+		if (map.hasLayer(this.proprietary_marker)) {
+			return false;
+		} else {
+			return true;
+		}
+	},
+
+	update: function() {
+		throw new Error('Marker.update is not currently supported by provider ' + this.api);
+	}
+	
+},
+
+Polyline: {
+
+	toProprietary: function() {
+		var coords = [];
+
+		for (var i = 0,  length = this.points.length ; i< length; i++){
+			coords.push(this.points[i].toProprietary(this.api));
+		}
+
+		var polyOptions = {
+			color: this.color,
+			opacity: this.opacity, 
+			weight: this.width,
+			fillColor: this.fillColor
+		};
+
+		if (this.closed) {
+			if (!(this.points[0].equals(this.points[this.points.length - 1]))) {
+				coords.push(coords[0]);
+			}
+		}
+
+		else if (this.points[0].equals(this.points[this.points.length - 1])) {
+			this.closed = true;
+		}
+
+		if (this.closed) {
+			this.proprietary_polyline = new L.Polygon(coords, polyOptions);
+		} else {
+			this.proprietary_polyline = new L.Polyline(coords, polyOptions);
+		}
+		
+		return this.proprietary_polyline;
+	},
+	
+	show: function() {
+		this.map.addLayer(this.proprietary_polyline);
+	},
+
+	hide: function() {
+		this.map.removeLayer(this.proprietary_polyline);
+	},
+	
+	isHidden: function() {
+		if (this.map.hasLayer(this.proprietary_polyline)) {
+			return false;
+		} else {
+			return true;
+		}
+	}
+},
+
+TileMap: {
+	addToMapTypeControl: function() {
+		if (this.prop_tilemap === null) {
+			throw new Error(this.api + ': A TileMap must be added to the map before calling addToMapTypeControl()');
+		}
+
+		var tileCache = null;
+		var propCache = null;
+		switch (this.properties.type) {
+			case mxn.Mapstraction.TileType.BASE:
+				tileCache = this.mxn.customBaseMaps;
+				propCache = this.mxn.layers;
+				break;
+			case mxn.Mapstraction.TileType.OVERLAY:
+				tileCache = this.mxn.overlayMaps;
+				propCache = this.mxn.overlays;
+				break;
+			case mxn.Mapstraction.TileType.UNKNOWN:
+				throw new Error('Invalid tile type supplied');
+			default:
+				throw new Error('Invalid tile type supplied');
+		}
+
+		if (!tileCache[this.index].inControl) {
+			tileCache[this.index].inControl = true;
+			propCache[this.properties.options.label] = this.prop_tilemap;
+			if (this.mxn.controls.map_type !== null) {
+				if (this.properties.type === mxn.Mapstraction.TileType.BASE) {
+					this.mxn.controls.map_type.addBaseLayer(this.prop_tilemap, this.properties.options.label);
+				}
+				else {
+					this.mxn.controls.map_type.addOverlay(this.prop_tilemap, this.properties.options.label);
+				}
+			}
+		}
+	},
+	
+	hide: function() {
+		if (this.prop_tilemap === null) {
+			throw new Error(this.api + ': A TileMap must be added to the map before calling hide()');
+		}
+
+		if (this.properties.type === mxn.Mapstraction.TileType.OVERLAY) {
+			var tileCache = this.mxn.overlayMaps;
+			
+			if (tileCache[this.index].visible) {
+				tileCache[this.index].visible = false;
+				if (this.map.hasLayer(this.prop_tilemap)) {
+					this.map.removeLayer(this.prop_tilemap);
+				}
+			}
+		}
+	},
+	
+	removeFromMapTypeControl: function() {
+		if (this.proprietary_tilemap === null) {
+			throw new Error(this.api + ': A TileMap must be added to the map before calling removeFromMapTypeControl()');
+		}
+
+		var tileCache = null;
+		var propCache = null;
+		switch (this.properties.type) {
+			case mxn.Mapstraction.TileType.BASE:
+				tileCache = this.customBaseMaps;
+				propCache = this.mxn.layers;
+				break;
+			case mxn.Mapstraction.TileType.OVERLAY:
+				tileCache = this.overlayMaps;
+				propCache = this.mxn.overlays;
+				break;
+			case mxn.Mapstraction.TileType.UNKNOWN:
+				throw new Error('Invalid tile type supplied');
+			default:
+				throw new Error('Invalid tile type supplied');
+		}
+
+		if (tileCache[this.index].inControl) {
+			tileCache[this.index].inControl = false;
+			delete propCache[this.properties.options.label];
+			if (this.mapstraction.controls.map_type !== null) {
+				this.mapstraction.controls.map_type.removeLayer(this.proprietary_tilemap);
+			}
+		}
+	},
+	
+	show: function() {
+		if (this.prop_tilemap === null) {
+			throw new Error(this.api + ': A TileMap must be added to the map before calling show()');
+		}
+		
+		if (this.properties.type === mxn.Mapstraction.TileType.OVERLAY) {
+			var tileCache = this.mxn.overlayMaps;
+
+			if (!tileCache[this.index].visible) {
+				tileCache[this.index].visible = true;
+
+				if (this.map.hasLayer(this.prop_tilemap)) {
+					this.prop_tilemap.bringToFront();
+				}
+				else {
+					this.map.addLayer(this.prop_tilemap, false);
+				}
+			}
+		}
+	},
+	
+	toProprietary: function() {
+		/*var options = {
+			minZoom: this.properties.options.minZoom,
+			maxZoom: this.properties.options.maxZoom,
+			name: this.properties.options.label,
+			attribution: this.properties.options.attribution,
+			opacity: this.properties.options.opacity,
+			zIndex: this.index
+		};
+		
+		if (this.properties.options.subdomains !== null) {
+			options.subdomains = this.properties.options.subdomains;
+		}
+
+		return new L.tileLayer(mxn.util.sanitizeTileURL(this.properties.url), options);*/
+	}
+}
+});

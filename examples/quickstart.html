@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mxn quick start</title>
+<style>
+	html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; }
+	#map { position: absolute; top: 44px; bottom: 0; left: 0; right: 0; }
+	header { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: #0f172a; color: #fff; }
+	select, button { font: inherit; }
+</style>
+<!-- the whole library (loader + provider registry + core + data layers + commands), minified -->
+<script src="../dist/mxn.min.js"></script>
+<!-- from the CDN instead:  <script src="https://mxn.surge.sh/dist/mxn.min.js"></script> -->
+</head>
+<body>
+<header>
+	<b>mxn quick start</b>
+	<label>provider <select id="p">
+		<option>leaflet</option><option>openlayers</option><option>maplibre</option><option>arcgis</option><option>cesium</option><option>onemap</option>
+	</select></label>
+	<button id="route">Route Marina Bay → Changi</button>
+</header>
+<div id="map"></div>
+<script>
+	// ?provider=openlayers (or pick above). Same code for every provider.
+	var provider = new URLSearchParams(location.search).get('provider') || 'leaflet';
+	document.getElementById('p').value = provider;
+	document.getElementById('p').onchange = function () { location.search = '?provider=' + this.value; };
+
+	mxn.load(provider, { modules: ['commands', 'data'] }).then(function (r) {
+		var map = window.map = new mxn.Mapstraction('map', r[0].apiId, { center: new mxn.LatLonPoint(1.29, 103.85), zoom: 12 });
+		map.addControls({ zoom: 'small', scale: true });
+
+		var m = new mxn.Marker(new mxn.LatLonPoint(1.2834, 103.8607));
+		m.setInfoBubble('<b>Marina Bay Sands</b>');
+		map.addMarker(m);
+
+		// a data layer: same calls on every provider
+		var cities = map.addData({ type: 'geojson', url: 'data/world-cities.geojson', name: 'Cities', style: { color: '#e11d48', symbol: 'star', size: 14 } });
+		cities.ready.then(function () { cities.select('pop_max > 10000000'); cities.setLabel('name'); });
+
+		document.getElementById('route').onclick = function () {
+			map.route('1.2834,103.8607', '1.3644,103.9915').then(function (r) { alert(r.distanceKm + ' km, ' + r.durationMin + ' min (' + r.service + ')'); },
+				function (e) { alert(e.message); });
+		};
+	}, function (e) { document.getElementById('map').textContent = e.message; });
+</script>
+</body>
+</html>

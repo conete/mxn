@@ -1,0 +1,2461 @@
+{
+ "schema": 2,
+ "updated": "2026-12-16",
+ "statuses": {
+  "active": "Active -- supported by its vendor and by mxn",
+  "preview": "Preview / beta release",
+  "legacy": "Old version or unmaintained library -- still loads",
+  "retiring": "Works today; end-of-life announced",
+  "regional": "Partly shut down -- may still work in some regions",
+  "unknown": "Status could not be verified",
+  "discontinued": "Service shut down -- the code is kept for reference but the map cannot load",
+  "planned": "Listed in the catalogue; no mxn implementation yet"
+ },
+ "modules": {
+  "core": {
+   "file": null
+  },
+  "commands": {
+   "file": "mxn.commands.js",
+   "label": "Navigation, basemaps, controls, export, bookmarks, drawing + command dispatcher (AI tool calls)"
+  },
+  "data": {
+   "file": "mxn.data.js",
+   "label": "Data layers: GeoJSON, WFS, ArcGIS feature services, OSM Overpass, CSV, WMS -- query/select/filter/style/label"
+  },
+  "geocoder": {
+   "file": "mxn.geocoder.js",
+   "label": "Geocoding: mxn.Geocoder + provider services (Nominatim for open maps)"
+  },
+  "interactive": {
+   "file": "mxn.interactive.impl.js",
+   "label": "ideLab interactive editing (WKT/GeoJSON, edit mode)"
+  },
+  "directions": {
+   "file": "mxn.directions.js",
+   "folder": "route",
+   "label": "Routing / directions (provider services, OSRM for open maps)"
+  },
+  "label": {
+   "file": null,
+   "suffix": "core.labels",
+   "label": "Marker labels (KolorMap, Google)"
+  },
+  "3d": {
+   "file": "mxn.3d.js",
+   "label": "3D objects (ideLab)"
+  },
+  "basemap": {
+   "file": "mxn.basemap.js",
+   "label": "Tile basemap catalogue"
+  }
+ },
+ "implementations": {
+  "leafletv2": {
+   "label": "Leaflet 2.x",
+   "inherit": "leafletv1",
+   "modules": [],
+   "support": "full"
+  },
+  "leafletv1": {
+   "label": "Leaflet 1.x",
+   "modules": [
+    "commands",
+    "data",
+    "geocoder",
+    "directions"
+   ],
+   "support": "full"
+  },
+  "leafletv0": {
+   "label": "Leaflet 0.7",
+   "modules": [],
+   "support": "legacy"
+  },
+  "openlayersv10": {
+   "label": "OpenLayers 6-10",
+   "modules": [
+    "commands",
+    "data",
+    "geocoder",
+    "directions"
+   ],
+   "support": "full"
+  },
+  "openlayersv3": {
+   "label": "OpenLayers 3-4",
+   "modules": [],
+   "support": "legacy"
+  },
+  "openlayersv2": {
+   "label": "OpenLayers 2",
+   "modules": [
+    "geocoder",
+    "interactive"
+   ],
+   "support": "legacy"
+  },
+  "maplibrev6": {
+   "label": "MapLibre GL JS 6",
+   "inherit": "maplibrev5",
+   "modules": [],
+   "support": "full"
+  },
+  "maplibrev5": {
+   "label": "MapLibre 5 / Mapbox GL 3 / MapTiler / TomTom",
+   "modules": [
+    "commands",
+    "data",
+    "geocoder",
+    "directions"
+   ],
+   "support": "full"
+  },
+  "esriv5": {
+   "label": "ArcGIS Maps SDK 5.x",
+   "inherit": "esriv4",
+   "modules": [],
+   "support": "full"
+  },
+  "esriv4": {
+   "label": "ArcGIS Maps SDK 4.x",
+   "modules": [
+    "commands",
+    "data",
+    "geocoder",
+    "directions"
+   ],
+   "support": "full"
+  },
+  "esriv3": {
+   "label": "ArcGIS API 3.x",
+   "modules": [],
+   "support": "legacy"
+  },
+  "googlev3": {
+   "tested": false,
+   "label": "Google Maps JS v3",
+   "modules": [
+    "commands",
+    "data",
+    "geocoder",
+    "directions",
+    "label"
+   ],
+   "support": "full"
+  },
+  "azuremapsv3": {
+   "tested": false,
+   "label": "Azure Maps v3",
+   "modules": [
+    "commands",
+    "data",
+    "geocoder",
+    "directions"
+   ],
+   "support": "full"
+  },
+  "herev3": {
+   "tested": false,
+   "label": "HERE 3.1 / 3.2",
+   "modules": [
+    "commands",
+    "data",
+    "geocoder",
+    "directions"
+   ],
+   "support": "full"
+  },
+  "mapkitv6": {
+   "tested": false,
+   "label": "MapKit JS 6",
+   "inherit": "mapkitv5",
+   "modules": [],
+   "support": "full"
+  },
+  "mapkitv5": {
+   "tested": false,
+   "label": "MapKit JS 5",
+   "modules": [
+    "commands",
+    "data",
+    "geocoder",
+    "directions"
+   ],
+   "support": "full"
+  },
+  "cesiumv1": {
+   "label": "CesiumJS 1.x",
+   "modules": [
+    "commands",
+    "data",
+    "geocoder",
+    "directions"
+   ],
+   "support": "full"
+  },
+  "microsoftv7": {
+   "label": "Bing Maps V8",
+   "modules": [
+    "geocoder"
+   ],
+   "support": "legacy"
+  },
+  "yandexv2": {
+   "label": "Yandex 2.1",
+   "modules": [
+    "geocoder"
+   ],
+   "support": "legacy"
+  },
+  "mapboxv2": {
+   "label": "mapbox.js",
+   "modules": [],
+   "support": "legacy"
+  },
+  "cartociudad": {
+   "label": "CartoCiudad",
+   "modules": [
+    "geocoder"
+   ],
+   "support": "legacy"
+  }
+ },
+ "providers": {
+  "leaflet": {
+   "name": "Leaflet",
+   "vendor": "Leaflet (open source)",
+   "category": "open",
+   "region": "global",
+   "homepage": "https://leafletjs.com",
+   "license": "BSD-2-Clause",
+   "status": "active",
+   "offline": "bundle",
+   "data": [
+    "geojson",
+    "wfs",
+    "wms",
+    "xyz",
+    "overpass",
+    "csv",
+    "kml-text"
+   ],
+   "basemaps": [
+    "osm",
+    "streets",
+    "topo",
+    "light",
+    "dark",
+    "satellite",
+    "hybrid",
+    "terrain",
+    "offline"
+   ],
+   "latest": "1.9.4",
+   "ids": {
+    "leafletv2": "2.0.0-beta.6",
+    "leafletv1": "1.9.4",
+    "leafletv0": "0.7.7"
+   },
+   "versions": {
+    "2.0.0-beta.6": {
+     "impl": "leafletv2",
+     "status": "preview",
+     "note": "Leaflet 2 (ESM first, no factory functions); mxn uses the global build",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@2.0.0-beta.6/dist/leaflet.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@2.0.0-beta.6/dist/leaflet-global.js"
+      }
+     ]
+    },
+    "1.9.4": {
+     "impl": "leafletv1",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+      }
+     ]
+    },
+    "0.7.7": {
+     "impl": "leafletv0",
+     "status": "legacy",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@0.7.7/dist/leaflet.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@0.7.7/dist/leaflet.js"
+      }
+     ]
+    }
+   }
+  },
+  "openlayers": {
+   "name": "OpenLayers",
+   "vendor": "OpenLayers (open source)",
+   "category": "open",
+   "region": "global",
+   "homepage": "https://openlayers.org",
+   "license": "BSD-2-Clause",
+   "status": "active",
+   "offline": "bundle",
+   "data": [
+    "geojson",
+    "wfs",
+    "wms",
+    "wmts",
+    "xyz",
+    "overpass",
+    "csv",
+    "kml",
+    "gpx",
+    "mvt"
+   ],
+   "basemaps": [
+    "osm",
+    "streets",
+    "topo",
+    "light",
+    "dark",
+    "satellite",
+    "hybrid",
+    "terrain",
+    "offline"
+   ],
+   "latest": "10.11.0",
+   "ids": {
+    "openlayersv10": "10.11.0",
+    "openlayersv4": "4.6.5",
+    "openlayersv3": "3.20.1",
+    "openlayersv2": "2.13.1"
+   },
+   "versions": {
+    "10.11.0": {
+     "impl": "openlayersv10",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/ol@10.11.0/ol.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/ol@10.11.0/dist/ol.js"
+      }
+     ]
+    },
+    "4.6.5": {
+     "impl": "openlayersv3",
+     "status": "legacy",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/openlayers@4.6.5/dist/ol.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/openlayers@4.6.5/dist/ol.js"
+      }
+     ]
+    },
+    "3.20.1": {
+     "impl": "openlayersv3",
+     "status": "legacy",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/openlayers@3.20.1/dist/ol.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/openlayers@3.20.1/dist/ol.js"
+      }
+     ]
+    },
+    "2.13.1": {
+     "impl": "openlayersv2",
+     "status": "legacy",
+     "css": [],
+     "js": [
+      {
+       "url": "https://cdnjs.cloudflare.com/ajax/libs/openlayers/2.13.1/OpenLayers.js"
+      }
+     ]
+    }
+   }
+  },
+  "maplibre": {
+   "name": "MapLibre GL JS",
+   "vendor": "MapLibre (open source)",
+   "category": "open",
+   "region": "global",
+   "homepage": "https://maplibre.org",
+   "license": "BSD-3-Clause",
+   "status": "active",
+   "offline": "bundle",
+   "gl": "maplibregl",
+   "data": [
+    "geojson",
+    "xyz",
+    "mvt",
+    "overpass",
+    "wms",
+    "csv"
+   ],
+   "basemaps": [
+    "osm",
+    "streets",
+    "liberty",
+    "bright",
+    "positron",
+    "light",
+    "dark",
+    "satellite",
+    "offline",
+    "demo"
+   ],
+   "latest": "6.22.0",
+   "versions": {
+    "6.22.0": {
+     "impl": "maplibrev6",
+     "note": "ES-module build (MapLibre 6 ships no UMD bundle)",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/maplibre-gl@6.22.0/dist/maplibre-gl.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/maplibre-gl@6.22.0/dist/maplibre-gl.mjs",
+       "type": "module",
+       "global": "maplibregl"
+      }
+     ]
+    },
+    "5.24.2": {
+     "impl": "maplibrev5",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"
+      }
+     ]
+    }
+   }
+  },
+  "openseadragon": {
+   "name": "OpenSeadragon (deep-zoom images)",
+   "vendor": "OpenSeadragon (open source)",
+   "category": "open",
+   "region": "global",
+   "homepage": "https://openseadragon.github.io",
+   "license": "BSD-3-Clause",
+   "status": "active",
+   "implStatus": "experimental",
+   "offline": "bundle",
+   "data": [],
+   "latest": "6.1.1",
+   "versions": {
+    "6.1.1": {
+     "impl": "openseadragon",
+     "css": [],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/openseadragon@6.1.1/build/openseadragon/openseadragon.min.js"
+      }
+     ]
+    }
+   }
+  },
+  "d3tile": {
+   "name": "d3-tile",
+   "vendor": "Observable (open source)",
+   "category": "open",
+   "region": "global",
+   "homepage": "https://github.com/d3/d3-tile",
+   "license": "ISC",
+   "status": "legacy",
+   "implStatus": "experimental",
+   "offline": "bundle",
+   "data": [],
+   "statusNote": "d3-tile 1.0 is stable but no longer developed.",
+   "latest": "1.0.0",
+   "ids": {
+    "d3-tile": "1.0.0"
+   },
+   "versions": {
+    "1.0.0": {
+     "impl": "d3-tile",
+     "css": [],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/d3@7.9.2/dist/d3.min.js"
+      },
+      {
+       "url": "https://cdn.jsdelivr.net/npm/d3-tile@1.0.0/dist/d3-tile.min.js"
+      }
+     ]
+    }
+   }
+  },
+  "modestmaps": {
+   "name": "Modest Maps",
+   "vendor": "Stamen (open source)",
+   "category": "open",
+   "region": "global",
+   "license": "BSD",
+   "homepage": "https://github.com/modestmaps/modestmaps-js",
+   "status": "legacy",
+   "implStatus": "experimental",
+   "offline": "bundle",
+   "data": [],
+   "statusNote": "Unmaintained since ~2014; still loads.",
+   "latest": "3.3.5",
+   "versions": {
+    "3.3.5": {
+     "impl": "modestmaps",
+     "css": [],
+     "js": [
+      {
+       "url": "https://cdnjs.cloudflare.com/ajax/libs/modestmaps/3.3.5/modestmaps.min.js"
+      }
+     ]
+    }
+   }
+  },
+  "polymaps": {
+   "name": "Polymaps",
+   "vendor": "SimpleGeo / Stamen (open source)",
+   "category": "open",
+   "region": "global",
+   "license": "BSD",
+   "homepage": "http://polymaps.org",
+   "status": "legacy",
+   "implStatus": "experimental",
+   "offline": "bundle",
+   "data": [],
+   "statusNote": "Unmaintained since 2011; the library still loads from cdnjs.",
+   "latest": "2.5.1",
+   "versions": {
+    "2.5.1": {
+     "impl": "polymaps",
+     "css": [],
+     "js": [
+      {
+       "url": "https://cdnjs.cloudflare.com/ajax/libs/polymaps/2.5.1/polymaps.min.js"
+      }
+     ]
+    }
+   }
+  },
+  "mapbox": {
+   "name": "Mapbox GL JS",
+   "vendor": "Mapbox",
+   "category": "commercial",
+   "region": "global",
+   "homepage": "https://www.mapbox.com/mapbox-gljs",
+   "license": "Mapbox Terms of Service (v2+ is not open source)",
+   "terms": "https://www.mapbox.com/legal/tos",
+   "status": "active",
+   "offline": "selfhost",
+   "gl": "mapboxgl",
+   "key": {
+    "name": "mapbox",
+    "label": "Access token (pk.…)",
+    "url": "https://account.mapbox.com/access-tokens/",
+    "required": true
+   },
+   "data": [
+    "geojson",
+    "xyz",
+    "mvt",
+    "overpass",
+    "csv"
+   ],
+   "basemaps": [
+    "streets",
+    "outdoors",
+    "light",
+    "dark",
+    "satellite",
+    "hybrid",
+    "navigation",
+    "standard"
+   ],
+   "latest": "3.37.1",
+   "ids": {
+    "mapboxv2": "3.3.1-mapbox.js",
+    "mapbox": "3.37.1"
+   },
+   "versions": {
+    "3.37.1": {
+     "impl": "maplibrev5",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/mapbox-gl@3.37.1/dist/mapbox-gl.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/mapbox-gl@3.37.1/dist/mapbox-gl.js"
+      }
+     ]
+    },
+    "3.3.1-mapbox.js": {
+     "impl": "mapboxv2",
+     "status": "legacy",
+     "note": "mapbox.js (Leaflet based) -- Mapbox recommends GL JS",
+     "css": [
+      {
+       "url": "https://api.mapbox.com/mapbox.js/v3.3.1/mapbox.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://api.mapbox.com/mapbox.js/v3.3.1/mapbox.js"
+      }
+     ]
+    }
+   }
+  },
+  "maptiler": {
+   "name": "MapTiler SDK JS",
+   "vendor": "MapTiler",
+   "category": "commercial",
+   "region": "global",
+   "homepage": "https://docs.maptiler.com/sdk-js/",
+   "license": "BSD-3-Clause SDK; MapTiler Cloud terms for maps",
+   "status": "active",
+   "offline": "selfhost",
+   "gl": "maptilersdk",
+   "key": {
+    "name": "maptiler",
+    "label": "API key",
+    "url": "https://cloud.maptiler.com/account/keys/",
+    "required": true
+   },
+   "data": [
+    "geojson",
+    "xyz",
+    "mvt",
+    "overpass",
+    "csv"
+   ],
+   "basemaps": [
+    "streets",
+    "outdoor",
+    "satellite",
+    "hybrid",
+    "topo",
+    "light",
+    "dark",
+    "winter"
+   ],
+   "latest": "5.0.0",
+   "versions": {
+    "5.0.0": {
+     "impl": "maplibrev5",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/@maptiler/sdk@5.0.0/dist/maptiler-sdk.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/@maptiler/sdk@5.0.0/dist/maptiler-sdk.mjs",
+       "type": "module",
+       "global": "maptilersdk"
+      }
+     ]
+    }
+   }
+  },
+  "tomtom": {
+   "name": "TomTom Maps SDK for Web",
+   "vendor": "TomTom",
+   "category": "commercial",
+   "region": "global",
+   "homepage": "https://developer.tomtom.com/maps-sdk-web-js",
+   "license": "TomTom terms",
+   "status": "active",
+   "offline": "selfhost",
+   "gl": "tt",
+   "key": {
+    "name": "tomtom",
+    "label": "API key",
+    "url": "https://developer.tomtom.com/user/me/apps",
+    "required": true
+   },
+   "data": [
+    "geojson",
+    "xyz",
+    "overpass",
+    "csv"
+   ],
+   "basemaps": [
+    "streets",
+    "light",
+    "dark",
+    "satellite",
+    "hybrid"
+   ],
+   "latest": "6.25.0",
+   "versions": {
+    "6.25.0": {
+     "impl": "maplibrev5",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/@tomtom-international/web-sdk-maps@6.25.0/dist/maps.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/@tomtom-international/web-sdk-maps@6.25.0/dist/maps-web.min.js"
+      }
+     ]
+    },
+    "3.1.0": {
+     "impl": "tomtom",
+     "status": "discontinued",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "protomaps": {
+   "name": "Protomaps / PMTiles (self-hosted, offline basemaps)",
+   "vendor": "Protomaps (open source)",
+   "category": "open",
+   "region": "global",
+   "homepage": "https://protomaps.com",
+   "license": "BSD-3-Clause; basemap data ODbL (OpenStreetMap)",
+   "status": "active",
+   "offline": "bundle",
+   "gl": "maplibregl",
+   "data": [
+    "geojson",
+    "xyz",
+    "mvt",
+    "csv"
+   ],
+   "basemaps": [
+    "offline",
+    "light",
+    "dark",
+    "pmtiles"
+   ],
+   "statusNote": "Point mxn.config.pmtiles at a .pmtiles file you host (pmtiles extract) for a fully offline vector basemap.",
+   "latest": "4.5.0",
+   "versions": {
+    "4.5.0": {
+     "impl": "maplibrev5",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"
+      },
+      {
+       "url": "https://cdn.jsdelivr.net/npm/pmtiles@4.5.0/dist/pmtiles.js"
+      },
+      {
+       "url": "https://cdn.jsdelivr.net/npm/@protomaps/basemaps@5.7.2/dist/basemaps.js"
+      }
+     ]
+    }
+   }
+  },
+  "esri": {
+   "name": "ArcGIS Maps SDK for JavaScript",
+   "vendor": "Esri",
+   "category": "commercial",
+   "region": "global",
+   "homepage": "https://developers.arcgis.com/javascript/latest/",
+   "license": "Esri Master License Agreement / ArcGIS terms",
+   "terms": "https://www.esri.com/en-us/legal/terms/full-master-agreement",
+   "status": "active",
+   "offline": "selfhost",
+   "key": {
+    "name": "esri",
+    "label": "ArcGIS API key (optional for the classic basemaps)",
+    "url": "https://developers.arcgis.com/",
+    "required": false
+   },
+   "data": [
+    "featureservice",
+    "mapservice",
+    "geojson",
+    "wfs",
+    "wms",
+    "wmts",
+    "kml",
+    "csv",
+    "xyz",
+    "overpass"
+   ],
+   "basemaps": [
+    "streets",
+    "satellite",
+    "hybrid",
+    "topo",
+    "terrain",
+    "light",
+    "dark",
+    "oceans",
+    "osm",
+    "navigation",
+    "night"
+   ],
+   "latest": "5.2",
+   "ids": {
+    "arcgis": "5.2",
+    "esriv5": "5.2",
+    "esriv4": "4.34",
+    "esriv3": "3.46"
+   },
+   "versions": {
+    "5.2": {
+     "impl": "esriv5",
+     "note": "ES-module CDN (core.js installs the AMD loader used by mxn)",
+     "css": [
+      {
+       "url": "https://js.arcgis.com/5.2/esri/themes/light/main.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://js.arcgis.com/5.2/core.js",
+       "type": "module"
+      }
+     ]
+    },
+    "4.34": {
+     "impl": "esriv4",
+     "css": [
+      {
+       "url": "https://js.arcgis.com/4.34/esri/themes/light/main.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://js.arcgis.com/4.34/"
+      }
+     ]
+    },
+    "3.46": {
+     "impl": "esriv3",
+     "status": "retiring",
+     "note": "ArcGIS API for JavaScript 3.x is retired (July 2024): no fixes, CDN still serves it",
+     "css": [
+      {
+       "url": "https://js.arcgis.com/3.46/esri/css/esri.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://js.arcgis.com/3.46/"
+      }
+     ]
+    }
+   }
+  },
+  "esrileaflet": {
+   "name": "Esri Leaflet (ArcGIS services on Leaflet)",
+   "vendor": "Esri (open source plugin)",
+   "category": "commercial",
+   "region": "global",
+   "homepage": "https://developers.arcgis.com/esri-leaflet/",
+   "license": "Apache-2.0 plugin; ArcGIS terms for the services",
+   "status": "active",
+   "offline": "selfhost",
+   "key": {
+    "name": "esri",
+    "label": "ArcGIS API key (optional for the classic tiles)",
+    "url": "https://developers.arcgis.com/",
+    "required": false
+   },
+   "data": [
+    "featureservice",
+    "mapservice",
+    "geojson",
+    "wms",
+    "xyz",
+    "csv"
+   ],
+   "basemaps": [
+    "streets",
+    "satellite",
+    "topo",
+    "light",
+    "dark",
+    "oceans",
+    "terrain"
+   ],
+   "latest": "3.0.19",
+   "versions": {
+    "3.0.19": {
+     "impl": "leafletv1",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+      },
+      {
+       "url": "https://cdn.jsdelivr.net/npm/esri-leaflet@3.0.19/dist/esri-leaflet.js"
+      }
+     ]
+    }
+   }
+  },
+  "google": {
+   "name": "Google Maps JavaScript API",
+   "vendor": "Google",
+   "category": "commercial",
+   "region": "global",
+   "homepage": "https://developers.google.com/maps/documentation/javascript",
+   "license": "Google Maps Platform Terms of Service",
+   "terms": "https://cloud.google.com/maps-platform/terms",
+   "status": "active",
+   "offline": "online",
+   "statusNote": "google.maps.Marker is deprecated (Feb 2024) but not scheduled for removal; mxn uses AdvancedMarkerElement when a Map ID is set.",
+   "key": {
+    "name": "google",
+    "label": "API key",
+    "url": "https://console.cloud.google.com/google/maps-apis/credentials",
+    "required": true
+   },
+   "data": [
+    "geojson",
+    "kml",
+    "xyz",
+    "overpass",
+    "csv"
+   ],
+   "basemaps": [
+    "streets",
+    "satellite",
+    "hybrid",
+    "terrain"
+   ],
+   "latest": "weekly",
+   "ids": {
+    "googlev3": "weekly",
+    "google": "weekly"
+   },
+   "versions": {
+    "weekly": {
+     "impl": "googlev3",
+     "css": [],
+     "js": [
+      {
+       "url": "https://maps.googleapis.com/maps/api/js?key={key}&v=weekly&loading=async&libraries=marker,geometry&callback={callback}",
+       "type": "callback"
+      }
+     ]
+    },
+    "quarterly": {
+     "impl": "googlev3",
+     "css": [],
+     "js": [
+      {
+       "url": "https://maps.googleapis.com/maps/api/js?key={key}&v=quarterly&loading=async&libraries=marker,geometry&callback={callback}",
+       "type": "callback"
+      }
+     ]
+    },
+    "beta": {
+     "impl": "googlev3",
+     "status": "preview",
+     "css": [],
+     "js": [
+      {
+       "url": "https://maps.googleapis.com/maps/api/js?key={key}&v=beta&loading=async&libraries=marker,geometry&callback={callback}",
+       "type": "callback"
+      }
+     ]
+    }
+   }
+  },
+  "googlev2": {
+   "name": "Google Maps API v2",
+   "vendor": "Google",
+   "category": "commercial",
+   "region": "global",
+   "license": "Google terms",
+   "status": "discontinued",
+   "eol": "2013-11-19",
+   "replacement": "google",
+   "offline": "online",
+   "data": [],
+   "statusNote": "Shut down; v2 requests were served by v3 until 2021.",
+   "latest": "2",
+   "versions": {
+    "2": {
+     "impl": "googlev2",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "googleearth": {
+   "name": "Google Earth Plugin",
+   "vendor": "Google",
+   "category": "3d",
+   "region": "global",
+   "license": "Google terms",
+   "status": "discontinued",
+   "eol": "2015-12-12",
+   "replacement": "cesium",
+   "offline": "online",
+   "data": [],
+   "statusNote": "Browser plugin (NPAPI) retired.",
+   "latest": "1",
+   "ids": {
+    "google3d": "1"
+   },
+   "versions": {
+    "1": {
+     "impl": "googleearth",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "azuremaps": {
+   "name": "Azure Maps Web SDK",
+   "vendor": "Microsoft",
+   "category": "commercial",
+   "region": "global",
+   "homepage": "https://learn.microsoft.com/azure/azure-maps/",
+   "license": "Microsoft Online Services terms",
+   "status": "active",
+   "offline": "selfhost",
+   "statusNote": "Successor of Bing Maps.",
+   "key": {
+    "name": "azure",
+    "label": "Subscription key",
+    "url": "https://portal.azure.com/",
+    "required": true
+   },
+   "data": [
+    "geojson",
+    "xyz",
+    "overpass",
+    "csv",
+    "wms"
+   ],
+   "basemaps": [
+    "streets",
+    "satellite",
+    "hybrid",
+    "light",
+    "dark",
+    "night",
+    "terrain"
+   ],
+   "latest": "3.7.4",
+   "versions": {
+    "3.7.4": {
+     "impl": "azuremapsv3",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/azure-maps-control@3.7.4/dist/atlas.min.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/azure-maps-control@3.7.4/dist/atlas.min.js"
+      }
+     ]
+    }
+   }
+  },
+  "bing": {
+   "name": "Bing Maps V8 (Bing Maps for Enterprise)",
+   "vendor": "Microsoft",
+   "category": "commercial",
+   "region": "global",
+   "license": "Bing Maps terms",
+   "status": "retiring",
+   "eol": "2028-06-30",
+   "replacement": "azuremaps",
+   "offline": "online",
+   "statusNote": "Free/Basic accounts stopped working on 2025-06-30; Enterprise accounts until 2028-06-30. No new customers since mid-2024.",
+   "key": {
+    "name": "microsoftv7",
+    "label": "Bing Maps key",
+    "url": "https://www.bingmapsportal.com/",
+    "required": true
+   },
+   "data": [
+    "geojson",
+    "xyz",
+    "csv"
+   ],
+   "basemaps": [
+    "streets",
+    "satellite",
+    "hybrid"
+   ],
+   "latest": "8",
+   "ids": {
+    "microsoftv7": "8",
+    "microsoft": "8",
+    "microsoft7": "8"
+   },
+   "versions": {
+    "8": {
+     "impl": "microsoftv7",
+     "css": [],
+     "js": [
+      {
+       "url": "https://www.bing.com/api/maps/mapcontrol?key={key}&callback={callback}",
+       "type": "callback"
+      }
+     ]
+    }
+   }
+  },
+  "microsoftv6": {
+   "name": "Virtual Earth / Bing Maps v6",
+   "vendor": "Microsoft",
+   "category": "commercial",
+   "region": "global",
+   "license": "",
+   "status": "discontinued",
+   "eol": "2017-06-30",
+   "replacement": "azuremaps",
+   "offline": "online",
+   "data": [],
+   "latest": "6.3",
+   "versions": {
+    "6.3": {
+     "impl": "microsoftv6",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "here": {
+   "name": "HERE Maps API for JavaScript",
+   "vendor": "HERE Technologies",
+   "category": "commercial",
+   "region": "global",
+   "homepage": "https://www.here.com/docs/bundle/maps-api-for-javascript-developer-guide/",
+   "license": "HERE terms",
+   "status": "active",
+   "offline": "online",
+   "statusNote": "3.2 is current (major release Oct 2025); 3.1 is deprecated, bug fixes ended Oct 2026.",
+   "key": {
+    "name": "here",
+    "label": "API key",
+    "url": "https://platform.here.com/admin/apps",
+    "required": true
+   },
+   "data": [
+    "geojson",
+    "xyz",
+    "overpass",
+    "csv",
+    "kml"
+   ],
+   "basemaps": [
+    "streets",
+    "satellite",
+    "hybrid",
+    "terrain",
+    "night"
+   ],
+   "latest": "3.2",
+   "versions": {
+    "3.2": {
+     "impl": "herev3",
+     "css": [
+      {
+       "url": "https://js.api.here.com/v3/3.2/mapsjs-ui.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://js.api.here.com/v3/3.2/mapsjs.bundle.js"
+      }
+     ]
+    },
+    "3.1": {
+     "impl": "herev3",
+     "status": "retiring",
+     "css": [
+      {
+       "url": "https://js.api.here.com/v3/3.1/mapsjs-ui.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://js.api.here.com/v3/3.1/mapsjs-core.js"
+      },
+      {
+       "url": "https://js.api.here.com/v3/3.1/mapsjs-service.js"
+      },
+      {
+       "url": "https://js.api.here.com/v3/3.1/mapsjs-ui.js"
+      },
+      {
+       "url": "https://js.api.here.com/v3/3.1/mapsjs-mapevents.js"
+      }
+     ]
+    }
+   }
+  },
+  "herev2": {
+   "name": "HERE / Nokia Maps 2.5",
+   "vendor": "HERE (Nokia)",
+   "category": "commercial",
+   "region": "global",
+   "license": "",
+   "status": "discontinued",
+   "eol": "2019-12-31",
+   "replacement": "here",
+   "offline": "online",
+   "data": [],
+   "statusNote": "Nokia Maps / HERE 2.x API (also known as ovi / nokia) replaced by HERE Maps API 3.x.",
+   "latest": "2.5.4",
+   "ids": {
+    "nokia": "2.5.4",
+    "ovi": "2.5.4",
+    "jhere": "2.5.4"
+   },
+   "versions": {
+    "2.5.4": {
+     "impl": "herev2",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "mapkit": {
+   "name": "Apple MapKit JS",
+   "vendor": "Apple",
+   "category": "commercial",
+   "region": "global",
+   "homepage": "https://developer.apple.com/documentation/mapkitjs",
+   "license": "Apple Developer Program terms",
+   "status": "active",
+   "offline": "online",
+   "statusNote": "MapKit JS 6 replaces the custom event system with DOM events; 5.80 is the last 5.x.",
+   "key": {
+    "name": "apple",
+    "label": "MapKit JS token (JWT)",
+    "url": "https://developer.apple.com/account/resources/authkeys/list",
+    "required": true
+   },
+   "data": [
+    "geojson",
+    "overpass",
+    "csv"
+   ],
+   "basemaps": [
+    "streets",
+    "satellite",
+    "hybrid",
+    "muted"
+   ],
+   "latest": "6",
+   "ids": {
+    "mapkitv6": "6",
+    "mapkitv5": "5",
+    "applev3": "5",
+    "apple": "6"
+   },
+   "versions": {
+    "5": {
+     "impl": "mapkitv5",
+     "status": "legacy",
+     "css": [],
+     "js": [
+      {
+       "url": "https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.js"
+      }
+     ]
+    },
+    "6": {
+     "impl": "mapkitv6",
+     "css": [],
+     "js": [
+      {
+       "url": "https://cdn.apple-mapkit.com/mk/6.x.x/mapkit.js"
+      }
+     ]
+    }
+   }
+  },
+  "cesium": {
+   "name": "CesiumJS",
+   "vendor": "Cesium (open source)",
+   "category": "3d",
+   "region": "global",
+   "homepage": "https://cesium.com/platform/cesiumjs/",
+   "license": "Apache-2.0 (Cesium ion content has its own terms)",
+   "status": "active",
+   "offline": "bundle",
+   "key": {
+    "name": "cesium",
+    "label": "Cesium ion token (optional)",
+    "url": "https://ion.cesium.com/tokens",
+    "required": false
+   },
+   "data": [
+    "geojson",
+    "kml",
+    "czml",
+    "xyz",
+    "wms",
+    "overpass",
+    "csv"
+   ],
+   "basemaps": [
+    "osm",
+    "satellite",
+    "streets",
+    "offline"
+   ],
+   "latest": "1.148.1",
+   "versions": {
+    "1.148.1": {
+     "impl": "cesiumv1",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Widgets/widgets.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Cesium.js"
+      }
+     ]
+    }
+   }
+  },
+  "worldwind": {
+   "name": "NASA Web WorldWind",
+   "vendor": "NASA / ESA (open source)",
+   "category": "3d",
+   "region": "global",
+   "license": "Apache-2.0",
+   "homepage": "https://worldwind.arc.nasa.gov/web/",
+   "status": "legacy",
+   "implStatus": "planned",
+   "offline": "bundle",
+   "data": [],
+   "statusNote": "NASA suspended development in 2019 (0.11 on npm). The 2010 ideLab implementation used the Java applet, which no browser runs any more.",
+   "latest": "0.11.1",
+   "versions": {
+    "0.11.1": {
+     "impl": "worldwind",
+     "css": [],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/@nasaworldwind/worldwind@0.11.1/build/dist/worldwind.min.js"
+      }
+     ]
+    }
+   }
+  },
+  "openglobus": {
+   "name": "OpenGlobus",
+   "vendor": "OpenGlobus (open source)",
+   "category": "3d",
+   "region": "global",
+   "license": "MIT",
+   "homepage": "https://www.openglobus.org",
+   "status": "active",
+   "implStatus": "planned",
+   "offline": "bundle",
+   "data": [],
+   "latest": "0.28.7",
+   "versions": {}
+  },
+  "itowns": {
+   "name": "iTowns",
+   "vendor": "IGN France (open source)",
+   "category": "3d",
+   "region": "global",
+   "license": "CeCILL-B / MIT",
+   "homepage": "https://www.itowns-project.org",
+   "status": "active",
+   "implStatus": "planned",
+   "offline": "bundle",
+   "data": [],
+   "latest": "2.47.0",
+   "versions": {}
+  },
+  "osmbuildings": {
+   "name": "OSM Buildings",
+   "vendor": "OSM Buildings",
+   "category": "3d",
+   "region": "global",
+   "license": "BSD-2-Clause; data ODbL",
+   "homepage": "https://osmbuildings.org",
+   "status": "active",
+   "implStatus": "experimental",
+   "offline": "selfhost",
+   "data": [
+    "geojson"
+   ],
+   "statusNote": "OSM Buildings GL 4.x; the hosted building tiles need a key for production use.",
+   "latest": "4.1.1",
+   "ids": {
+    "osmbuildings.glmap": "4.1.1",
+    "osmbuildings.leaflet": "0.2.0-b",
+    "osmbuildings.ol2": "0.2.0-b"
+   },
+   "versions": {
+    "4.1.1": {
+     "impl": "osmbuildings.glmap",
+     "css": [
+      {
+       "url": "https://cdn.osmbuildings.org/4.1.1/OSMBuildings.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.osmbuildings.org/4.1.1/OSMBuildings.js"
+      }
+     ]
+    },
+    "0.2.0-b": {
+     "impl": "osmbuildings.leaflet",
+     "status": "legacy",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+      },
+      {
+       "url": "https://cdn.jsdelivr.net/npm/osmbuildings@0.2.0-b/dist/OSMBuildings-Leaflet.js"
+      }
+     ]
+    }
+   }
+  },
+  "onemap": {
+   "name": "OneMap Singapore (SLA)",
+   "vendor": "Singapore Land Authority",
+   "category": "regional",
+   "region": "sg",
+   "homepage": "https://www.onemap.gov.sg/apidocs/",
+   "license": "OneMap terms of use (attribution required)",
+   "status": "active",
+   "offline": "online",
+   "key": {
+    "name": "onemap",
+    "label": "OneMap API access token (optional: search; tiles need none)",
+    "url": "https://www.onemap.gov.sg/apidocs/register",
+    "required": false
+   },
+   "statusNote": "Raster basemaps (Default, Night, Grey, Original, LandLot) on Leaflet; tiles only cover Singapore (zoom 11-19). OneMap search needs a token since 2024; without one mxn uses Nominatim.",
+   "data": [
+    "geojson",
+    "wms",
+    "overpass",
+    "csv"
+   ],
+   "basemaps": [
+    "onemap",
+    "onemap-night",
+    "onemap-grey",
+    "onemap-original",
+    "onemap-landlot"
+   ],
+   "latest": "3",
+   "ids": {
+    "onemapv2": "3",
+    "onemapv1": "1"
+   },
+   "versions": {
+    "1": {
+     "impl": "onemapv1",
+     "status": "discontinued",
+     "note": "OneMap 1 (ArcGIS JS 3.x based)",
+     "css": [],
+     "js": []
+    },
+    "3": {
+     "impl": "leafletv1",
+     "note": "OneMap 3 raster tiles on Leaflet 1.9.4",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+      }
+     ]
+    }
+   }
+  },
+  "osmaps": {
+   "name": "OS Maps API (Ordnance Survey, OS Data Hub)",
+   "vendor": "Ordnance Survey",
+   "category": "regional",
+   "region": "uk",
+   "homepage": "https://osdatahub.os.uk/",
+   "license": "OS Data Hub terms (OpenData plan is free)",
+   "status": "active",
+   "offline": "online",
+   "key": {
+    "name": "osmaps",
+    "label": "OS Data Hub project API key",
+    "url": "https://osdatahub.os.uk/projects",
+    "required": true
+   },
+   "data": [
+    "geojson",
+    "wfs",
+    "wms",
+    "overpass",
+    "csv"
+   ],
+   "basemaps": [
+    "os-road",
+    "os-outdoor",
+    "os-light"
+   ],
+   "statusNote": "Successor of OS OpenSpace.",
+   "latest": "1",
+   "versions": {
+    "1": {
+     "impl": "leafletv1",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+      }
+     ]
+    }
+   }
+  },
+  "openspace": {
+   "name": "OS OpenSpace",
+   "vendor": "Ordnance Survey",
+   "category": "regional",
+   "region": "uk",
+   "license": "",
+   "status": "discontinued",
+   "eol": "2021-08-31",
+   "replacement": "osmaps",
+   "offline": "online",
+   "data": [],
+   "latest": "4",
+   "ids": {
+    "openspacev4": "4"
+   },
+   "versions": {
+    "4": {
+     "impl": "openspacev4",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "stadia": {
+   "name": "Stadia Maps (incl. Stamen styles)",
+   "vendor": "Stadia Maps",
+   "category": "commercial",
+   "region": "global",
+   "homepage": "https://stadiamaps.com",
+   "license": "Stadia Maps terms; Stamen styles CC BY 4.0",
+   "status": "active",
+   "offline": "online",
+   "key": {
+    "name": "stadia",
+    "label": "API key (not needed on localhost)",
+    "url": "https://client.stadiamaps.com/",
+    "required": false
+   },
+   "data": [
+    "geojson",
+    "wms",
+    "overpass",
+    "csv"
+   ],
+   "basemaps": [
+    "stamen-toner",
+    "stamen-terrain",
+    "stamen-watercolor",
+    "alidade-smooth",
+    "alidade-smooth-dark",
+    "osm-bright"
+   ],
+   "statusNote": "Stamen tiles moved from tile.stamen.com to Stadia Maps on 2023-07-31.",
+   "latest": "1",
+   "ids": {
+    "stamen": "1"
+   },
+   "versions": {
+    "1": {
+     "impl": "leafletv1",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+      }
+     ]
+    }
+   }
+  },
+  "mapquest": {
+   "name": "MapQuest.js",
+   "vendor": "MapQuest (System1)",
+   "category": "commercial",
+   "region": "us",
+   "homepage": "https://developer.mapquest.com/documentation/mapquest-js/v1.3/",
+   "license": "MapQuest terms",
+   "status": "active",
+   "implStatus": "experimental",
+   "offline": "online",
+   "key": {
+    "name": "mapquest",
+    "label": "API key",
+    "url": "https://developer.mapquest.com/",
+    "required": true
+   },
+   "data": [
+    "geojson",
+    "overpass",
+    "csv"
+   ],
+   "basemaps": [
+    "streets",
+    "satellite",
+    "hybrid",
+    "light",
+    "dark"
+   ],
+   "statusNote": "The 2010 JavaScript Maps API (v7) was retired on 2018-06-05; MapQuest.js (Leaflet based) is the replacement.",
+   "latest": "1.3.2",
+   "ids": {
+    "mapquestv7": "7",
+    "mapquest": "1.3.2"
+   },
+   "versions": {
+    "7": {
+     "impl": "mapquestv7",
+     "status": "discontinued",
+     "css": [],
+     "js": []
+    },
+    "1.3.2": {
+     "impl": "leafletv1",
+     "css": [
+      {
+       "url": "https://api.mqcdn.com/sdk/mapquest-js/v1.3.2/mapquest.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://api.mqcdn.com/sdk/mapquest-js/v1.3.2/mapquest.js"
+      }
+     ]
+    }
+   }
+  },
+  "openmapquest": {
+   "name": "MapQuest Open (OSM tiles)",
+   "vendor": "MapQuest",
+   "category": "open",
+   "region": "global",
+   "license": "",
+   "status": "discontinued",
+   "eol": "2016-07-11",
+   "replacement": "leaflet",
+   "offline": "online",
+   "data": [],
+   "statusNote": "Direct tile access ended 2016-07-11.",
+   "latest": "7",
+   "ids": {
+    "openmq": "7",
+    "openmapquestv7": "7"
+   },
+   "versions": {
+    "7": {
+     "impl": "openmapquestv7",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "yandex": {
+   "name": "Yandex Maps JS API",
+   "vendor": "Yandex",
+   "category": "regional",
+   "region": "ru",
+   "homepage": "https://yandex.com/maps-api/docs/js-api/",
+   "license": "Yandex Maps API terms",
+   "status": "active",
+   "offline": "online",
+   "statusNote": "2.1 is maintained; new features only go into v3 (ymaps3; needs an HTTP-Referer restricted key). mxn drives 2.1.",
+   "key": {
+    "name": "yandex",
+    "label": "JavaScript API key",
+    "url": "https://developer.tech.yandex.ru/",
+    "required": true
+   },
+   "data": [
+    "geojson",
+    "overpass",
+    "csv"
+   ],
+   "basemaps": [
+    "streets",
+    "satellite",
+    "hybrid"
+   ],
+   "latest": "2.1",
+   "ids": {
+    "yandexv2": "2.1",
+    "yandexv1": "1"
+   },
+   "versions": {
+    "1": {
+     "impl": "yandexv1",
+     "status": "discontinued",
+     "css": [],
+     "js": []
+    },
+    "3": {
+     "impl": "yandexv3",
+     "status": "planned",
+     "css": [],
+     "js": [
+      {
+       "url": "https://api-maps.yandex.ru/v3/?apikey={key}&lang=en_US"
+      }
+     ]
+    },
+    "2.1": {
+     "impl": "yandexv2",
+     "css": [],
+     "js": [
+      {
+       "url": "https://api-maps.yandex.ru/2.1/?apikey={key}&lang=en_US"
+      }
+     ]
+    }
+   }
+  },
+  "baidu": {
+   "name": "Baidu Maps JavaScript API GL",
+   "vendor": "Baidu",
+   "category": "regional",
+   "region": "cn",
+   "homepage": "https://lbsyun.baidu.com/",
+   "license": "Baidu LBS terms",
+   "status": "active",
+   "implStatus": "experimental",
+   "offline": "online",
+   "statusNote": "Coordinates are BD-09 (offset from WGS-84); mainland China only.",
+   "key": {
+    "name": "baidu",
+    "label": "AK",
+    "url": "https://lbsyun.baidu.com/apiconsole/key",
+    "required": true
+   },
+   "data": [
+    "geojson",
+    "csv"
+   ],
+   "basemaps": [
+    "streets",
+    "satellite",
+    "hybrid"
+   ],
+   "latest": "gl-1.0",
+   "versions": {
+    "gl-1.0": {
+     "impl": "baidu",
+     "css": [],
+     "js": [
+      {
+       "url": "https://api.map.baidu.com/api?type=webgl&v=1.0&ak={key}&callback={callback}",
+       "type": "callback"
+      }
+     ]
+    },
+    "3.0": {
+     "impl": "baidu",
+     "status": "legacy",
+     "css": [],
+     "js": [
+      {
+       "url": "https://api.map.baidu.com/api?v=3.0&ak={key}&callback={callback}",
+       "type": "callback"
+      }
+     ]
+    }
+   }
+  },
+  "amap": {
+   "name": "AMap (Gaode) JS API",
+   "vendor": "Alibaba / AutoNavi",
+   "category": "regional",
+   "region": "cn",
+   "license": "AMap terms",
+   "homepage": "https://lbs.amap.com/api/javascript-api-v2/summary",
+   "status": "active",
+   "implStatus": "planned",
+   "offline": "online",
+   "data": [],
+   "statusNote": "GCJ-02 coordinates; needs key + security code.",
+   "latest": "2.0",
+   "versions": {
+    "2.0": {
+     "impl": "amap",
+     "css": [],
+     "js": [
+      {
+       "url": "https://webapi.amap.com/maps?v=2.0&key={key}"
+      }
+     ]
+    }
+   }
+  },
+  "tianditu": {
+   "name": "Tianditu (天地图) JS API",
+   "vendor": "National Geomatics Center of China",
+   "category": "regional",
+   "region": "cn",
+   "license": "Tianditu terms",
+   "homepage": "http://lbs.tianditu.gov.cn/",
+   "status": "active",
+   "implStatus": "planned",
+   "offline": "online",
+   "data": [],
+   "latest": "4.0",
+   "versions": {}
+  },
+  "kakao": {
+   "name": "Kakao Maps",
+   "vendor": "Kakao",
+   "category": "regional",
+   "region": "kr",
+   "license": "Kakao terms",
+   "homepage": "https://apis.map.kakao.com/",
+   "status": "active",
+   "implStatus": "planned",
+   "offline": "online",
+   "data": [],
+   "latest": "2",
+   "versions": {}
+  },
+  "naver": {
+   "name": "NAVER Maps JS API v3",
+   "vendor": "NAVER Cloud",
+   "category": "regional",
+   "region": "kr",
+   "license": "NAVER Cloud terms",
+   "homepage": "https://navermaps.github.io/maps.js.ncp/",
+   "status": "active",
+   "implStatus": "planned",
+   "offline": "online",
+   "data": [],
+   "latest": "3",
+   "versions": {}
+  },
+  "twogis": {
+   "name": "2GIS MapGL JS API",
+   "vendor": "2GIS",
+   "category": "regional",
+   "region": "ru",
+   "license": "2GIS terms",
+   "homepage": "https://docs.2gis.com/en/mapgl/overview",
+   "status": "active",
+   "implStatus": "planned",
+   "offline": "online",
+   "data": [],
+   "latest": "1",
+   "versions": {}
+  },
+  "cartociudad": {
+   "name": "CartoCiudad (IGN Spain)",
+   "vendor": "Instituto Geográfico Nacional",
+   "category": "regional",
+   "region": "es",
+   "homepage": "https://www.cartociudad.es/",
+   "license": "CC BY 4.0 (scne.es)",
+   "status": "active",
+   "implStatus": "experimental",
+   "offline": "online",
+   "statusNote": "ideLab implementation (OpenLayers 2 based) for the IGN WMS + CartoCiudad geocoder/router; the geocoder REST API still answers.",
+   "data": [
+    "wms",
+    "wfs",
+    "geojson"
+   ],
+   "latest": "2",
+   "versions": {
+    "2": {
+     "impl": "cartociudad",
+     "css": [],
+     "js": [
+      {
+       "url": "https://cdnjs.cloudflare.com/ajax/libs/openlayers/2.13.1/OpenLayers.js"
+      }
+     ]
+    }
+   }
+  },
+  "yahoojapan": {
+   "name": "Yahoo! JAPAN YOLP map API",
+   "vendor": "LY Corporation",
+   "category": "regional",
+   "region": "jp",
+   "license": "",
+   "status": "regional",
+   "offline": "online",
+   "data": [],
+   "statusNote": "The US Yahoo! Maps API ended in 2011. Yahoo! JAPAN kept YOLP longer but ended part of its Web APIs/SDKs on 2020-10-31; the JS map endpoint (map.yahooapis.jp/js/V1) answered 404 when checked on 2026-12-16. Kept so you can try a Japanese appid.",
+   "key": {
+    "name": "yahoojapan",
+    "label": "Yahoo! JAPAN appid",
+    "url": "https://e.developer.yahoo.co.jp/",
+    "required": true
+   },
+   "latest": "V1",
+   "ids": {
+    "yahooj": "V1",
+    "yahoo-j": "V1"
+   },
+   "versions": {
+    "V1": {
+     "impl": "yahoo-j",
+     "css": [],
+     "js": [
+      {
+       "url": "https://map.yahooapis.jp/js/V1/jsapi?appid={key}"
+      }
+     ]
+    }
+   }
+  },
+  "yahoo": {
+   "name": "Yahoo! Maps AJAX API (US)",
+   "vendor": "Yahoo",
+   "category": "commercial",
+   "region": "global",
+   "license": "",
+   "status": "discontinued",
+   "eol": "2011-09-13",
+   "replacement": "leaflet",
+   "offline": "online",
+   "data": [],
+   "latest": "3.8",
+   "ids": {
+    "yahoo0": "3.8"
+   },
+   "versions": {
+    "3.8": {
+     "impl": "yahoo",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "cloudmade": {
+   "name": "CloudMade Web Maps",
+   "vendor": "CloudMade",
+   "category": "commercial",
+   "region": "global",
+   "license": "",
+   "status": "discontinued",
+   "eol": "2014-05-01",
+   "replacement": "maplibre",
+   "offline": "online",
+   "data": [],
+   "latest": "0.4",
+   "versions": {
+    "0.4": {
+     "impl": "cloudmade",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "geocommons": {
+   "name": "GeoCommons",
+   "vendor": "GeoIQ / Esri",
+   "category": "commercial",
+   "region": "global",
+   "license": "",
+   "status": "discontinued",
+   "eol": "2015-12-31",
+   "replacement": "esri",
+   "offline": "online",
+   "data": [],
+   "latest": "1",
+   "versions": {
+    "1": {
+     "impl": "geocommons",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "multimap": {
+   "name": "Multimap",
+   "vendor": "Microsoft",
+   "category": "commercial",
+   "region": "uk",
+   "license": "",
+   "status": "discontinued",
+   "eol": "2010-12-31",
+   "replacement": "azuremaps",
+   "offline": "online",
+   "data": [],
+   "latest": "1.2",
+   "versions": {
+    "1.2": {
+     "impl": "multimap",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "mapzen": {
+   "name": "Mapzen (Tangram)",
+   "vendor": "Mapzen",
+   "category": "open",
+   "region": "global",
+   "license": "",
+   "status": "discontinued",
+   "eol": "2018-01-31",
+   "replacement": "maplibre",
+   "offline": "online",
+   "data": [],
+   "statusNote": "Company shut down; Tangram/Pelias live on under the Linux Foundation.",
+   "latest": "1",
+   "versions": {
+    "1": {
+     "impl": "mapzen",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "decarta": {
+   "name": "deCarta",
+   "vendor": "deCarta (Uber)",
+   "category": "commercial",
+   "region": "global",
+   "license": "",
+   "status": "discontinued",
+   "eol": "2015-12-31",
+   "replacement": "maplibre",
+   "offline": "online",
+   "data": [],
+   "latest": "5",
+   "versions": {
+    "5": {
+     "impl": "decarta",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "cartodb": {
+   "name": "CARTO.js (CartoDB)",
+   "vendor": "CARTO",
+   "category": "commercial",
+   "region": "global",
+   "license": "",
+   "status": "discontinued",
+   "eol": "2021-12-31",
+   "replacement": "maplibre",
+   "offline": "online",
+   "data": [],
+   "statusNote": "CARTO.js v4 is deprecated; CARTO now targets deck.gl.",
+   "latest": "4",
+   "versions": {
+    "4": {
+     "impl": "cartodb",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "michelin": {
+   "name": "ViaMichelin JS API",
+   "vendor": "Michelin",
+   "category": "commercial",
+   "region": "eu",
+   "license": "",
+   "status": "unknown",
+   "offline": "online",
+   "data": [],
+   "statusNote": "The 2010 JS API is not documented any more; Michelin now sells REST Location APIs.",
+   "latest": "1",
+   "versions": {
+    "1": {
+     "impl": "michelin",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "gothere": {
+   "name": "gothere.sg",
+   "vendor": "gothere.sg",
+   "category": "regional",
+   "region": "sg",
+   "license": "",
+   "status": "discontinued",
+   "replacement": "onemap",
+   "offline": "online",
+   "data": [],
+   "statusNote": "Site no longer answers (checked 2026-12-16).",
+   "latest": "1",
+   "versions": {
+    "1": {
+     "impl": "gothere",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "streetdirectory": {
+   "name": "StreetDirectory.com",
+   "vendor": "StreetDirectory",
+   "category": "regional",
+   "region": "sg",
+   "license": "",
+   "status": "unknown",
+   "offline": "online",
+   "data": [],
+   "statusNote": "Site is up; the 2016 JS API is not published any more.",
+   "latest": "1",
+   "versions": {
+    "1": {
+     "impl": "streetdirectory",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "khtml": {
+   "name": "khtml.maplib",
+   "vendor": "khtml",
+   "category": "open",
+   "region": "global",
+   "license": "",
+   "status": "discontinued",
+   "replacement": "leaflet",
+   "offline": "online",
+   "data": [],
+   "latest": "1",
+   "versions": {
+    "1": {
+     "impl": "khtml",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "mapiator": {
+   "name": "Mapiator",
+   "vendor": "Mapiator",
+   "category": "open",
+   "region": "global",
+   "license": "",
+   "status": "discontinued",
+   "replacement": "leaflet",
+   "offline": "online",
+   "data": [],
+   "latest": "1",
+   "versions": {
+    "1": {
+     "impl": "mapiator",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "jquerygeo": {
+   "name": "jQuery Geo",
+   "vendor": "jQuery Geo",
+   "category": "open",
+   "region": "global",
+   "license": "",
+   "status": "discontinued",
+   "replacement": "leaflet",
+   "offline": "online",
+   "data": [],
+   "latest": "1.0",
+   "versions": {
+    "1.0": {
+     "impl": "jquerygeo",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "jump": {
+   "name": "Jump (jump.min.js)",
+   "vendor": "",
+   "category": "open",
+   "region": "global",
+   "license": "",
+   "status": "discontinued",
+   "replacement": "leaflet",
+   "statusNote": "Small 2016 map library; no longer published.",
+   "offline": "online",
+   "data": [],
+   "latest": "1",
+   "versions": {
+    "1": {
+     "impl": "jump",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "glosm": {
+   "name": "glosm",
+   "vendor": "",
+   "category": "3d",
+   "region": "global",
+   "license": "",
+   "status": "discontinued",
+   "replacement": "maplibre",
+   "statusNote": "OpenGL OSM renderer experiment; unmaintained.",
+   "offline": "online",
+   "data": [],
+   "latest": "1",
+   "versions": {
+    "1": {
+     "impl": "glosm",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "osm2world": {
+   "name": "OSM2World",
+   "vendor": "OSM2World",
+   "category": "3d",
+   "region": "global",
+   "license": "",
+   "status": "unknown",
+   "offline": "online",
+   "data": [],
+   "latest": "1",
+   "versions": {
+    "1": {
+     "impl": "osm2world",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "f4map": {
+   "name": "F4map (iframe)",
+   "vendor": "F4",
+   "category": "3d",
+   "region": "global",
+   "license": "F4map terms",
+   "status": "active",
+   "implStatus": "experimental",
+   "offline": "online",
+   "data": [],
+   "statusNote": "Embed only (iframe) -- no API to drive.",
+   "latest": "demo",
+   "versions": {
+    "demo": {
+     "impl": "f4map",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "wikiminiatlas": {
+   "name": "WikiMiniAtlas (iframe)",
+   "vendor": "Wikimedia",
+   "category": "open",
+   "region": "global",
+   "license": "CC BY-SA",
+   "status": "unknown",
+   "implStatus": "experimental",
+   "offline": "online",
+   "data": [],
+   "latest": "1",
+   "versions": {
+    "1": {
+     "impl": "wikiminiatlas",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "melown": {
+   "name": "Melown / VTS Browser",
+   "vendor": "Melown (Hexagon)",
+   "category": "3d",
+   "region": "global",
+   "license": "BSD-2-Clause",
+   "status": "legacy",
+   "implStatus": "experimental",
+   "offline": "online",
+   "data": [],
+   "statusNote": "Melown was acquired by Hexagon (2019); vts-browser-js is open source but quiet.",
+   "latest": "2",
+   "versions": {
+    "2": {
+     "impl": "melown",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "nucleovisualizador": {
+   "name": "Nucleo Visualizador (IGN Spain)",
+   "vendor": "IGN España",
+   "category": "regional",
+   "region": "es",
+   "license": "",
+   "status": "unknown",
+   "offline": "online",
+   "data": [],
+   "latest": "1",
+   "versions": {
+    "1": {
+     "impl": "nucleovisualizador",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "openearthview": {
+   "name": "OpenEarthView",
+   "vendor": "",
+   "category": "3d",
+   "region": "global",
+   "license": "",
+   "status": "legacy",
+   "implStatus": "experimental",
+   "offline": "online",
+   "data": [],
+   "latest": "1",
+   "versions": {
+    "1": {
+     "impl": "openearthview",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "webglglobe": {
+   "name": "WebGL Globe (Chrome Experiment)",
+   "vendor": "Google Data Arts",
+   "category": "3d",
+   "region": "global",
+   "license": "Apache-2.0",
+   "status": "legacy",
+   "implStatus": "experimental",
+   "offline": "bundle",
+   "data": [],
+   "latest": "1",
+   "versions": {
+    "1": {
+     "impl": "webglglobe",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "webglsystem": {
+   "name": "WebGL solar system",
+   "vendor": "",
+   "category": "3d",
+   "region": "global",
+   "license": "",
+   "status": "legacy",
+   "implStatus": "experimental",
+   "offline": "bundle",
+   "data": [],
+   "latest": "1",
+   "versions": {
+    "1": {
+     "impl": "webglsystem",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "openscience": {
+   "name": "OpenScience map",
+   "vendor": "",
+   "category": "open",
+   "region": "global",
+   "license": "",
+   "status": "unknown",
+   "offline": "online",
+   "data": [],
+   "latest": "1",
+   "versions": {
+    "1": {
+     "impl": "openscience",
+     "css": [],
+     "js": []
+    }
+   }
+  },
+  "deckgl": {
+   "name": "deck.gl (overlay)",
+   "vendor": "OpenJS Foundation",
+   "category": "open",
+   "region": "global",
+   "license": "MIT",
+   "homepage": "https://deck.gl",
+   "status": "active",
+   "implStatus": "planned",
+   "offline": "bundle",
+   "data": [],
+   "latest": "9.4.2",
+   "versions": {}
+  }
+ }
+}

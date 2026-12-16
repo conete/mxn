@@ -7,32 +7,117 @@ var $m = mxn.util.$m;
 
 /**
  * Initialise our provider. This function should only be called 
- * from within mapstraction code, not exposed as part of the API.
+ * from within Mapstraction code, not exposed as part of the API.
  * @private
  */
-var init = function() {
-	this.invoker.go('init', [ this.currentElement, this.api ]);
+var init = function () {
+	//Just need to force the centre property to an mxn point if its  present and an array.
+	if (this.hasOwnProperty('properties') && this.properties !== null && this.properties.center && Object.prototype.toString.call(this.properties.center) === '[object Array]') {
+		this.properties.center = new mxn.LatLonPoint(this.properties.center[0], this.properties.center[1]);
+	}
+	this.invoker.go('init', [this.currentElement, this.api, this.properties]);
+
+	/*if (this.maps[this.api] === null || typeof(this.maps[this.api]) === "undefined") {
+		throw new Error('Initialisation error; ' + this.api + ' has not created a map object');
+	}*/
+
+	//options have already been set to defaults so we need to merge any specific values here:
+	if (this.hasOwnProperty('properties') && this.properties !== null) {
+		this.options.enableScrollWheelZoom = typeof (this.properties.enableScrollWheelZoom) != "undefined" ? this.properties.enableScrollWheelZoom : this.options.enableScrollWheelZoom;
+		this.options.enableDragging = typeof(this.properties.enableDragging) != "undefined" ? this.properties.enableDragging : this.options.enableDragging;
+		this.options.enableDoubleClickZoom = typeof (this.properties.enableDoubleClickZoom) != "undefined" ? this.properties.enableDoubleClickZoom : this.options.enableDoubleClickZoom;
+	}
 	this.applyOptions();
+
+	for (var i=0; i<this.defaultBaseMaps.length; i++) {
+		if (this.defaultBaseMaps[i].mxnType === null) {
+			throw new Error('Initialisation error; ' + this.api +  ' has an empty/invalid Mapstraction default base map type');
+		}
+		if (this.defaultBaseMaps[i].providerType === null) {
+			var mxnType;
+			switch (this.defaultBaseMaps[i].mxnType) {
+				case mxn.Mapstraction.ROAD:
+					mxnType = 'mxn.Mapstraction.ROAD';
+					break;
+				case mxn.Mapstraction.SATELLITE:
+					mxnType = 'mxn.Mapstraction.SATELLITE';
+					break;
+				case mxn.Mapstraction.HYBRID:
+					mxnType = 'mxn.Mapstraction.HYBRID';
+					break;
+				case mxn.Mapstraction.PHYSICAL:
+					mxnType = 'mxn.Mapstraction.PHYSICAL';
+					break;
+				default:
+					mxnType = 'UNKNOWN';
+					break;
+			}
+			throw new Error('Initialisation error; ' + this.api + ' has not defined a default base map for ' + mxnType);
+		}
+	}
 };
 
 /**
- * Mapstraction instantiates a map with some API choice into the HTML element given
+ * <p>Creates and loads a Mapstraction map into a specified HTML element. The following mapping APIs
+ * are supported by Mapstraction:</p>
+ *
+ * <ul>
+ * <li><code>esri</code> - ESRI ArcGIS</li>
+ * <li><code>google</code> - Google v2</li>
+ * <li><code>googlev3</code> - Google v3</li>
+ * <li><code>leaflet</code> - Leaflet</li>
+ * <li><code>mapquest</code> - MapQuest</li>
+ * <li><code>microsoft</code> - Microsoft Bing v6</li>
+ * <li><code>microsoft7</code> - Microsoft Bing v7</li>
+ * <li><code>nokia</code> - Nokia Here</li>
+ * <li><code>openlayers</code> - OpenLayers</li>
+ * <li><code>openmq</code> - MapQuest Open</li>
+ * <li><code>openspace</code> - Ordnance Survey OpenSpace</li>
+ * <li><code>ovi</code> - Nokia Ovi</li>
+ * <li><code>yahoo</code> - <strong><em>Yahoo (obsoleted)</em></strong></li>
+ * <li><code>yandex</code> - Yandex</li>
+ * <li><code>yandexv2</code> - Yandex v2</li>
+ * </ul>
+ * <p>The <code>properties</code> object can contain one or more of the following members:</p>
+ *
+ * <pre>
+ * var properties = {
+ *	'controls': {
+ *		'pan': null,		// set to true to add pan control
+ *		'zoom': null,		// set to 'large' or 'small' to add zoom control
+ *		'overview': null,	// set to true to add overview control
+ *		'scale': null,		// set to true to add scale control
+ *		'map_type': null	// set to true to add map type control
+ *	},
+ *	'center': null,			// set to desired map centre, one of mxn.LatLonPoint or [lat, lon]
+ *	'zoom': null			// set to desired initial zoom level
+ *	'map_type': null		// set to one of mxn.Mapstraction.[ROAD|PHYSICAL|HYBRID|SATELLITE]
+ * };
+ * </pre>
+ *
  * @name mxn.Mapstraction
  * @constructor
- * @param {String} element The HTML element to replace with a map
- * @param {String} api The API to use, one of 'google', 'googlev3', 'yahoo', 'microsoft', 'openstreetmap', 'multimap', 'map24', 'openlayers', 'mapquest'. If omitted, first loaded provider implementation is used.
- * @param {Bool} debug optional parameter to turn on debug support - this uses alert panels for unsupported actions
+ * @param {string} element The HTML element to replace with a map.
+ * @param {string} api The API ID of the mapping API to use; if omitted, the first loaded provider implementation is used.
+ * @param {object} [properties] options properties object to customize the default map controls, centre, zoom level and map type.
  * @exports Mapstraction as mxn.Mapstraction
  */
-var Mapstraction = mxn.Mapstraction = function(element, api, debug) {
+
+var Mapstraction = mxn.Mapstraction = function(element, api, properties) {
 	if (!api){
 		api = mxn.util.getAvailableProviders()[0];
+	}
+	
+	api = mxn.util.translateProvider(api);
+	
+	if (!properties) {
+		properties = null;
 	}
 	
 	/**
 	 * The name of the active API.
 	 * @name mxn.Mapstraction#api
-	 * @type {String}
+	 * @type {string}
 	 */
 	this.api = api;
 		
@@ -50,11 +135,64 @@ var Mapstraction = mxn.Mapstraction = function(element, api, debug) {
 	
 	/**
 	 * The array of all layers that have been added to the map.
+	 * @name mxn.Mapstraction#tileLayers
+	 * @property
+	 * @type {Array}
 	 */
 	this.tileLayers = [];	
+
+
+	/**
+	 * Array of the default base maps that Mapstraction supports. This array <em>must</em>
+	 * be fully populated by a map provider's implementation as part of that provider's
+	 * <code>Mapstraction.init</code> method. Failure to do so will result in an exception
+	 * being thrown during the core Mapstraction <code>init</code> method.
+	 * @name mxn.Mapstraction#defaultBaseMaps
+	 * @property
+	 * @type {Array}
+	 * @private
+	 */
+	this.defaultBaseMaps = [
+		{
+			mxnType: mxn.Mapstraction.ROAD,
+			providerType: null,
+			nativeType: true
+		},
+		{
+			mxnType: mxn.Mapstraction.SATELLITE,
+			providerType: null,
+			nativeType: true
+		},
+		{
+			mxnType: mxn.Mapstraction.HYBRID,
+			providerType: null,
+			nativeType: true
+		},
+		{
+			mxnType: mxn.Mapstraction.PHYSICAL,
+			providerType: null,
+			nativeType: true
+		}
+	];
+	
+	/**
+	 * Array of all BaseMap layers that have been added to the map.
+	 * @name mxn.Mapstraction#baseMaps
+	 * @property
+	 * @type {Array}
+	 */
+	this.customBaseMaps = [];
+
+	/**
+	 * Array of all OverlayMap layers that have been added to the map.
+	 * @name mxn.Mapstraction#boverlayMaps
+	 * @property
+	 * @type {Array}
+	 */
+	this.overlayMaps = [];
 		
 	/**
-	 * The markers currently loaded.
+	 * The array of currently loaded <code>mxn.Marker</code> objects.
 	 * @name mxn.Mapstraction#markers
 	 * @property
 	 * @type {Array}
@@ -62,25 +200,34 @@ var Mapstraction = mxn.Mapstraction = function(element, api, debug) {
 	this.markers = [];
 		
 	/**
-	 * The polylines currently loaded.
+	 * The array of currently loaded <code>mxn.Polyline</code> objects.
 	 * @name mxn.Mapstraction#polylines
 	 * @property
 	 * @type {Array}
 	 */
 	this.polylines = [];
 	
+	this.properties = properties;
 	this.images = [];
-	this.controls = [];	
+
+	this.controls = {
+		pan: null,
+		zoom: null,
+		overview: null,
+		scale: null,
+		map_type: null
+	};
+
 	this.loaded = {};
 	this.onload = {};
-    //this.loaded[api] = true; // FIXME does this need to be true? -ajturner
+	//this.loaded[api] = true; // FIXME does this need to be true? -ajturner
 	this.onload[api] = [];
 	
 	/**
 	 * The original element value passed to the constructor.
 	 * @name mxn.Mapstraction#element
 	 * @property
-	 * @type {String|DOMElement}
+	 * @type {string|DOMElement}
 	 */
 	this.element = element;
 	
@@ -91,7 +238,8 @@ var Mapstraction = mxn.Mapstraction = function(element, api, debug) {
 	 */
 	this.options = {
 		enableScrollWheelZoom: false,
-		enableDragging: true
+		enableDragging: true,
+		enableDoubleClickZoom: true
 	};
 	
 	this.addControlsArgs = {};
@@ -110,7 +258,7 @@ var Mapstraction = mxn.Mapstraction = function(element, api, debug) {
 		'load',
 		
 		/**
-		 * Map is clicked {location: LatLonPoint}
+		 * Map is clicked {location: mxn.LatLonPoint}
 		 * @name mxn.Mapstraction#click
 		 * @event
 		 */
@@ -138,6 +286,13 @@ var Mapstraction = mxn.Mapstraction = function(element, api, debug) {
 		'markerAdded',
 		
 		/**
+		 * Marker is added {marker: Marker}
+		 * @name mxn.Mapstraction#markerAdded
+		 * @event
+		 */
+		'markerUpdated',
+		
+		/**
 		 * Marker is removed {marker: Marker}
 		 * @name mxn.Mapstraction#markerRemoved
 		 * @event
@@ -156,42 +311,164 @@ var Mapstraction = mxn.Mapstraction = function(element, api, debug) {
 		 * @name mxn.Mapstraction#polylineRemoved
 		 * @event
 		 */
-		'polylineRemoved'
+		'polylineRemoved',
+		
+		/**
+		 * TileMap is added {tileMap: TileMap}
+		 * @name mxn.Mapstraction#tileMapAdded
+		 * @event
+		 */
+		'tileMapAdded'
 	]);
 	
 	// finally initialize our proper API map
 	init.apply(this);
 };
 
+mxn.Mapstraction.TileType = Object.freeze({
+	'UNKNOWN': 0,
+	'BASE': 1,
+	'OVERLAY': 2
+});
+
 // Map type constants
+Mapstraction.UNKNOWN = 0;
 Mapstraction.ROAD = 1;
 Mapstraction.SATELLITE = 2;
 Mapstraction.HYBRID = 3;
 Mapstraction.PHYSICAL = 4;
 
 // methods that have no implementation in mapstraction core
-mxn.addProxyMethods(Mapstraction, [ 
+mxn.addProxyMethods(Mapstraction, [
+	/**
+	 * Returns the version of the active Map provider
+	 * @name mxn.Mapstraction#getVersion
+	 * @function
+	 * return {string} the current, active, Map provider's version
+	 */
+	'getVersion',
+
+	/**
+	 * Enables Scroll Wheel Zoom - defaults to disabled
+	 * @name mxn.Mapstraction#enableScrollWheelZoom
+	 * @function
+	 */
+	'enableScrollWheelZoom',
+
+	 /**
+	 * Disables Scroll Wheel Zoom - (default)
+	 * @name mxn.Mapstraction#disableScrollWheelZoom
+	 * @function
+	 */
+	'disableScrollWheelZoom',
+
+	/**
+	 * Enables dragging the map - (default)
+	 * @name mxn.Mapstraction#enableDragging
+	 * @function
+	 */
+	'enableDragging',
+
+	 /**
+	 * Disables dragging the map - (defaults to enabled)
+	 * @name mxn.Mapstraction#disableDragging
+	 * @function
+	 */
+	'disableDragging',
+
+	/**
+	 * Enables zooming the map with doubleclick - (default)
+	 * @name mxn.Mapstraction#enableDoubleClickZoom
+	 * @function
+	 */
+	'enableDoubleClickZoom',
+
+	 /**
+	 * Disables zooming the map with doubleclick - (defaults to enabled)
+	 * @name mxn.Mapstraction#disableDoubleClickZoom
+	 * @function
+	 */
+	'disableDoubleClickZoom',
+
+	/**
+	 * Adds a control to the map 
+	 * @name mxn.Mapstraction#addControl
+	 * @function
+	 * @param {Control}
+	 * return {Control} the Control, so it can be saved
+	 */
+	'addControl',
+	
 	/**
 	 * Adds a large map panning control and zoom buttons to the map
 	 * @name mxn.Mapstraction#addLargeControls
 	 * @function
 	 */
 	'addLargeControls',
+
+	/**
+	 * Removes a large map panning control and zoom buttons to the map
+	 * @name mxn.Mapstraction#removeLargeControls
+	 * @function
+	 */
+	'removeLargeControls',
 		
 	/**
 	 * Adds a map type control to the map (streets, aerial imagery etc)
 	 * @name mxn.Mapstraction#addMapTypeControls
 	 * @function
 	 */
-	'addMapTypeControls', 
+	'addMapTypeControls',
+
+	/**
+	 * Removes a map type control from the map (streets, aerial imagery etc)
+	 * @name mxn.Mapstraction#removeMapTypeControls
+	 * @function
+	 */
+	'removeMapTypeControls',
+
+	 /**
+	 * Adds a scale control to the map
+	 * @name mxn.Mapstraction#addScaleControls
+	 * @function
+	 */
+	'addScaleControls',
+
+	/**
+	 * Removes a scale control from the map
+	 * @name mxn.Mapstraction#removeScaleControls
+	 * @function
+	 */
+	'removeScaleControls',
+
+	 /**
+	 * Adds a pan control to the map 
+	 * @name mxn.Mapstraction#addPanControls
+	 * @function
+	 */
+	'addPanControls',
+
+	/**
+	 * Removes a pan control from the map
+	 * @name mxn.Mapstraction#removePanControls
+	 * @function
+	 */
+	'removePanControls',
+
+	/**
+	 * Removes a map overview control from the map
+	 * @name mxn.Mapstraction#removeOverviewControls
+	 * @function
+	 */
+	'removeOverviewControls',
 	
 	/**
 	 * Adds a GeoRSS or KML overlay to the map
 	 *  some flavors of GeoRSS and KML are not supported by some of the Map providers
 	 * @name mxn.Mapstraction#addOverlay
 	 * @function
-	 * @param {String} url GeoRSS or KML feed URL
-	 * @param {Boolean} autoCenterAndZoom Set true to auto center and zoom after the feed is loaded
+	 * @param {string} url GeoRSS or KML feed URL
+	 * @param {boolean} autoCenterAndZoom Set true to auto center and zoom after the feed is loaded
 	 */
 	'addOverlay', 
 	
@@ -201,6 +478,13 @@ mxn.addProxyMethods(Mapstraction, [
 	 * @function
 	 */
 	'addSmallControls', 
+
+	/**
+	 * Removes a large map panning control and zoom buttons to the map
+	 * @name mxn.Mapstraction#removeSmallControls
+	 * @function
+	 */
+	'removeSmallControls',
 	
 	/**
 	 * Applies the current option settings
@@ -208,12 +492,13 @@ mxn.addProxyMethods(Mapstraction, [
 	 * @function
 	 */
 	'applyOptions',
-	
+
+	   
 	/**
 	 * Gets the BoundingBox of the map
 	 * @name mxn.Mapstraction#getBounds
 	 * @function
-	 * @returns {BoundingBox} The bounding box for the current map state
+	 * @returns {mxn.BoundingBox} The bounding box for the current map state
 	 */
 	'getBounds', 
 	
@@ -221,28 +506,35 @@ mxn.addProxyMethods(Mapstraction, [
 	 * Gets the central point of the map
 	 * @name mxn.Mapstraction#getCenter
 	 * @function
-	 * @returns {LatLonPoint} The center point of the map
+	 * @returns {mxn.LatLonPoint} The center point of the map
 	 */
 	'getCenter', 
 	
 	/**
-	 * Gets the imagery type for the map.
-	 * The type can be one of:
-	 *  mxn.Mapstraction.ROAD
-	 *  mxn.Mapstraction.SATELLITE
-	 *  mxn.Mapstraction.HYBRID
-	 *  mxn.Mapstraction.PHYSICAL
+	 * <p>Gets the current base map type for the map. The type can be one of:</p>
+	 *
+	 * <ul>
+	 * <li><code>mxn.Mapstraction.ROAD</code></li>
+	 * <li><code>mxn.Mapstraction.SATELLITE</code></li>
+	 * <li><code>mxn.Mapstraction.HYBRID</code></li>
+	 * <li><code>mxn.Mapstraction.PHYSICAL</code></li>
+	 * </ul>
+	 *
+	 * <p>Or the label of a custom base map type, defined via <code>addTileMap</code>
+	 *
 	 * @name mxn.Mapstraction#getMapType
 	 * @function
-	 * @returns {Number} 
+	 * @see mxn.BaseMap
+	 * @see mxn.Mapstraction#addTileMap
+	 * @returns {Int|String} The current base map type. 
 	 */
 	'getMapType', 
 
 	/**
-	 * Returns a ratio to turn distance into pixels based on current projection
+	 * Returns a ratio to turn distance into pixels based on the current projection.
 	 * @name mxn.Mapstraction#getPixelRatio
 	 * @function
-	 * @returns {Float} ratio
+	 * @returns {number} ratio
 	 */
 	'getPixelRatio', 
 	
@@ -250,7 +542,7 @@ mxn.addProxyMethods(Mapstraction, [
 	 * Returns the zoom level of the map
 	 * @name mxn.Mapstraction#getZoom
 	 * @function
-	 * @returns {Integer} The zoom level of the map
+	 * @returns {number} The zoom level of the map
 	 */
 	'getZoom', 
 	
@@ -258,8 +550,8 @@ mxn.addProxyMethods(Mapstraction, [
 	 * Returns the best zoom level for bounds given
 	 * @name mxn.Mapstraction#getZoomLevelForBoundingBox
 	 * @function
-	 * @param {BoundingBox} bbox The bounds to fit
-	 * @returns {Integer} The closest zoom level that contains the bounding box
+	 * @param {mxn.BoundingBox} bbox The bounds to fit
+	 * @returns {number} The closest zoom level that contains the bounding box
 	 */
 	'getZoomLevelForBoundingBox', 
 	
@@ -267,10 +559,28 @@ mxn.addProxyMethods(Mapstraction, [
 	 * Displays the coordinates of the cursor in the HTML element
 	 * @name mxn.Mapstraction#mousePosition
 	 * @function
-	 * @param {String} element ID of the HTML element to display the coordinates in
+	 * @param {string} element ID of the HTML element to display the coordinates in
 	 */
 	'mousePosition',
 	
+		
+	/**
+	 * Displays the bearing of the cursor in the HTML element
+	 * @name mxn.Mapstraction#mouseBearing
+	 * @function
+	 * @param {String} element ID of the HTML element to display the coordinates in
+	 * @param {mxn.LatLonPoint} pivot point for bearing
+	 */
+	'mouseBearing',
+	/**
+	 * Removess a GeoRSS or KML overlay to the map
+	 *  some flavors of GeoRSS and KML are not supported by some of the Map providers
+	 * @name mxn.Mapstraction#removeOverlay
+	 * @function
+	 * @param {String} url GeoRSS or KML feed URL
+	 */
+	'removeOverlay',
+
 	/**
 	 * Resize the current map to the specified width and height
 	 * (since it is actually on a child div of the mapElement passed
@@ -278,8 +588,8 @@ mxn.addProxyMethods(Mapstraction, [
 	 * mapElement may have no effect on the size of the actual map)
 	 * @name mxn.Mapstraction#resizeTo
 	 * @function
-	 * @param {Integer} width The width the map should be.
-	 * @param {Integer} height The width the map should be.
+	 * @param {number} width The width the map should be.
+	 * @param {number} height The width the map should be.
 	 */
 	'resizeTo', 
 	
@@ -287,7 +597,7 @@ mxn.addProxyMethods(Mapstraction, [
 	 * Sets the map to the appropriate location and zoom for a given BoundingBox
 	 * @name mxn.Mapstraction#setBounds
 	 * @function
-	 * @param {BoundingBox} bounds The bounding box you want the map to show
+	 * @param {mxn.BoundingBox} bounds The bounding box you want the map to show
 	 */
 	'setBounds', 
 	
@@ -295,9 +605,9 @@ mxn.addProxyMethods(Mapstraction, [
 	 * setCenter sets the central point of the map
 	 * @name mxn.Mapstraction#setCenter
 	 * @function
-	 * @param {LatLonPoint} point The point at which to center the map
-	 * @param {Object} options Optional parameters
-	 * @param {Boolean} options.pan Whether the map should move to the locations using a pan or just jump straight there
+	 * @param {mxn.LatLonPoint} point The point at which to center the map
+	 * @param {Object} [options] Optional parameters
+	 * @param {boolean} options.pan Whether the map should move to the locations using a pan or just jump straight there
 	 */
 	'setCenter', 
 	
@@ -305,42 +615,126 @@ mxn.addProxyMethods(Mapstraction, [
 	 * Centers the map to some place and zoom level
 	 * @name mxn.Mapstraction#setCenterAndZoom
 	 * @function
-	 * @param {LatLonPoint} point Where the center of the map should be
-	 * @param {Integer} zoom The zoom level where 0 is all the way out.
+	 * @param {mxn.LatLonPoint} point Where the center of the map should be
+	 * @param {number} zoom The zoom level where 0 is all the way out.
 	 */
 	'setCenterAndZoom', 
 	
 	/**
-	 * Sets the imagery type for the map
-	 * The type can be one of:
-	 *  mxn.Mapstraction.ROAD
-	 *  mxn.Mapstraction.SATELLITE
-	 *  mxn.Mapstraction.HYBRID
-	 *  mxn.Mapstraction.PHYSICAL
+	 * <p>Sets the new base map type for the map. The type can be one of:</p>
+	 *
+	 * <ul>
+	 * <li><code>mxn.Mapstraction.ROAD</code></li>
+	 * <li><code>mxn.Mapstraction.SATELLITE</code></li>
+	 * <li><code>mxn.Mapstraction.HYBRID</code></li>
+	 * <li><code>mxn.Mapstraction.PHYSICAL</code></li>
+	 * </ul>
+	 *
+	 * <p>Or the label of a custom base map type, defined via <code>addTileMap</code>
+	 *
 	 * @name mxn.Mapstraction#setMapType
 	 * @function
-	 * @param {Number} type 
+	 * @see mxn.BaseMap
+	 * @see mxn.Mapstraction#addTileMap
+	 * @param {Int|String} mapType The required base map type. 
 	 */
 	'setMapType', 
-	
-	/**
-	 * Sets the zoom level for the map
-	 * MS doesn't seem to do zoom=0, and Gg's sat goes closer than it's maps, and MS's sat goes closer than Y!'s
-	 * TODO: Mapstraction.prototype.getZoomLevels or something.
-	 * @name mxn.Mapstraction#setZoom
-	 * @function
-	 * @param {Number} zoom The (native to the map) level zoom the map to.
-	 */
-	'setZoom',
-	
+
 	/**
 	 * Turns a Tile Layer on or off
 	 * @name mxn.Mapstraction#toggleTileLayer
 	 * @function
 	 * @param {tile_url} url of the tile layer that was created.
 	 */
-	'toggleTileLayer'
+	'toggleTileLayer',
+
+
+
+
+
+
+	
+	/**
+	 * Sets the zoom level for the map.
+	 * @name mxn.Mapstraction#setZoom
+	 * @function
+	 * @param {Number} zoom The (native to the map) level zoom the map to.
+	 */
+	'setZoom'
+
 ]);
+
+/**
+ * mxn 2.x compatibility: adds a tile overlay from a url template ({z}/{x}/{y}) through the TileMap API.
+ * (Used by many 2011-2016 forks -- KolorMap, cincodenada, gsource, the OpenLayers 3 working copies.)
+ * @name mxn.Mapstraction#addTileLayer
+ * @function
+ * @returns {mxn.TileMap}
+ */
+Mapstraction.prototype.addTileLayer = function(tileUrl, opacity, label, minZoom, maxZoom, subdomains) {
+	this.tileLayers = this.tileLayers || [];
+	var tm = this.addTileMap(new mxn.TileMap({
+		url: tileUrl, name: tileUrl, type: mxn.Mapstraction.TileType.OVERLAY,
+		options: { label: label || tileUrl, opacity: typeof opacity === 'number' ? opacity : 1.0, minZoom: minZoom || 1, maxZoom: maxZoom || 19,
+			attribution: label || '', subdomains: subdomains || null }
+	}));
+	tm.show();
+	this.tileLayers.push([tileUrl, tm, true]);
+	return tm;
+};
+
+/**
+ * mxn 2.x compatibility: shows / hides a tile overlay added with addTileLayer.
+ * @name mxn.Mapstraction#toggleTileLayer
+ * @function
+ */
+Mapstraction.prototype.toggleTileLayer = function(tileUrl) {
+	var list = this.tileLayers || [];
+	for (var i = 0; i < list.length; i++) {
+		if (list[i][0] === tileUrl) {
+			list[i][2] = !list[i][2];
+			if (list[i][2]) { list[i][1].show(); } else { list[i][1].hide(); }
+			return list[i][2];
+		}
+	}
+	return false;
+};
+
+/**
+ * Calls an optional provider function (one that not every implementation has) through the invoker.
+ * Returns <code>fallback</code> when the active provider does not implement it.
+ * @name mxn.Mapstraction#providerHook
+ * @function
+ * @param {string} name Implementation function name
+ * @param {Array} [args] Arguments
+ * @param {*} [fallback] Value returned when not implemented
+ */
+Mapstraction.prototype.providerHook = function(name, args, fallback) {
+	if (this.invoker.has(name)) {
+		return this.invoker.go(name, args || []);
+	}
+	return fallback;
+};
+
+/**
+ * Initialises the default set of base map types. This method <em>must</em> be called from
+ * a provider's <code>Mapstraction.init</code> method.
+ * @name mxn.Mapstraction#initBaseMaps
+ * @function
+ * @private
+ */
+Mapstraction.prototype.initBaseMaps = function() {
+	var options = {
+		addControl: true,
+		makeCurrent: false
+	};
+	
+	for (var i=0; i<this.defaultBaseMaps.length; i++) {
+		if (!this.defaultBaseMaps[i].nativeType) {
+			var baseMap = this.addTileMap(this.defaultBaseMaps[i].providerType, options);
+		}
+	}
+};
 
 /**
  * Sets the current options to those specified in oOpts and applies them
@@ -349,39 +743,102 @@ mxn.addProxyMethods(Mapstraction, [
 Mapstraction.prototype.setOptions = function(oOpts){
 	mxn.util.merge(this.options, oOpts);
 	this.applyOptions();
+	//If we were called with control args then cascade to addcontrols:
+	//TODO: Check this is the right place
+	if (oOpts.controls) {
+		this.addControls(oOpts.controls);
+	}
+	if (oOpts.map_type) {
+		this.setMapType(oOpts.map_type);
+	}
 };
 
 /**
  * Sets an option and applies it.
- * @param {String} sOptName Option name
+ * @param {string} sOptName Option name
  * @param vVal Option value
  */
 Mapstraction.prototype.setOption = function(sOptName, vVal){
-	this.options[sOptName] = vVal;
-	this.applyOptions();
+	this.setOptions({sOptName: vVal});
 };
 
 /**
- * Enable scroll wheel zooming
- * @deprecated Use setOption instead.
- */
-Mapstraction.prototype.enableScrollWheelZoom = function() {
-	this.setOption('enableScrollWheelZoom', true);
+* Enable/disable dragging of the map
+* @param {boolean} on
+*/
+Mapstraction.prototype.scrollWheelZoom = function(on) {
+	this.setOption('enableScrollWheelZoom', on);
 };
 
 /**
  * Enable/disable dragging of the map
- * @param {Boolean} on
- * @deprecated Use setOption instead.
+ * @param {boolean} on
  */
 Mapstraction.prototype.dragging = function(on) {
 	this.setOption('enableDragging', on);
 };
 
 /**
+* Applies the current option settings
+* @name mxn.Mapstraction#applyOptions
+* @function
+*/
+Mapstraction.prototype.applyOptions = function () {
+	if(this.options.enableScrollWheelZoom) {
+		this.enableScrollWheelZoom();
+	} else {
+		this.disableScrollWheelZoom();
+	}
+
+	if(this.options.enableDragging) {
+		this.enableDragging();
+	} else {
+		this.disableDragging();
+	}
+
+	if (this.options.enableDoubleClickZoom) {
+		this.enableDoubleClickZoom();
+	} else {
+		this.disableDoubleClickZoom();
+	}
+};
+
+
+/**
+ * Removes a map control from the map
+ * @name mxn.Mapstraction#removeControl
+ * @function
+ * @param {Control} the control to remove from the map
+ */
+Mapstraction.prototype.removeControl = function (control) {
+	if (control !== null) {
+		this.invoker.go('removeControl', arguments);
+		//Because of Pass by Copy we need to update the underlying reference, not the parameter
+		switch (control) {
+			case this.controls.zoom:
+				this.controls.zoom = null;
+				break;
+			case this.controls.scale:
+				this.controls.scale = null;
+				break;
+			case this.controls.pan:
+				this.controls.pan = null;
+				break;
+			case this.controls.overview:
+				this.controls.overview = null;
+				break;
+			case this.controls.map_type:
+				this.controls.map_type = null;
+				break;
+		}
+	}
+};
+
+/**
  * Change the current API on the fly
+ * @see mxn.Mapstraction
  * @param {Object} element The DOM element containing the map
- * @param {String} api The API to swap to
+ * @param {string} api The API to swap to
  */
 Mapstraction.prototype.swap = function(element, api) {
 	if (this.api === api) {
@@ -391,18 +848,23 @@ Mapstraction.prototype.swap = function(element, api) {
 	var center = this.getCenter();
 	var zoom = this.getZoom();
 
+	var formerApi = this.api;
 	this.currentElement.style.visibility = 'hidden';
 	this.currentElement.style.display = 'none';
 
+	this.currentElement.style.zIndex = '-1';
 	this.currentElement = $m(element);
 	this.currentElement.style.visibility = 'visible';
 	this.currentElement.style.display = 'block';
 
+	this.currentElement.style.zIndex = '1';
 	this.api = api;
 	this.onload[api] = [];
-	
-	if (!this.maps.hasOwnProperty(this.api)) {
+
+	if (this.maps[this.api] === undefined) {
 		init.apply(this);
+
+		this.setCenterAndZoom(center,zoom);
 
 		for (var i = 0; i < this.markers.length; i++) {
 			this.addMarker(this.markers[i], true);
@@ -411,8 +873,6 @@ Mapstraction.prototype.swap = function(element, api) {
 		for (var j = 0; j < this.polylines.length; j++) {
 			this.addPolyline( this.polylines[j], true);
 		}
-
-		this.setCenterAndZoom(center,zoom);		
 	}
 	else {
 
@@ -423,13 +883,16 @@ Mapstraction.prototype.swap = function(element, api) {
 		// (any overlays created after api instantiation are not sync'd)
 	}
 
-	this.addControls(this.addControlsArgs);
 
+	//TODO synchronize any overlays created after api instantiation are not sync'd
+	
+	this.setCenterAndZoom(center,zoom);		
+	this.addControls(this.addControlsArgs);
 };
 
 /**
  * Returns the loaded state of a Map Provider
- * @param {String} api Optional API to query for. If not specified, returns state of the originally created API
+ * @param {string} [api] Optional API to query for. If not specified, returns the state of the originally created API
  */
 Mapstraction.prototype.isLoaded = function(api){
 	if (api === null) {
@@ -439,20 +902,9 @@ Mapstraction.prototype.isLoaded = function(api){
 };
 
 /**
- * Set the debugging on or off - shows alert panels for functions that don't exist in Mapstraction
- * @param {Boolean} debug true to turn on debugging, false to turn it off
- */
-Mapstraction.prototype.setDebug = function(debug){
-	if(debug !== null) {
-		this.debug = debug;
-	}
-	return this.debug;
-};
-
-/**
  * Set the api call deferment on or off - When it's on, mxn.invoke will queue up provider API calls until
  * runDeferred is called, at which time everything in the queue will be run in the order it was added. 
- * @param {Boolean} set deferred to true to turn on deferment
+ * @param {boolean} set deferred to true to turn on deferment
  */
 Mapstraction.prototype.setDefer = function(deferred){
 	this.loaded[this.api] = !deferred;
@@ -492,7 +944,7 @@ Mapstraction.prototype.moveendHandler = function(me) {
 
 /**
  * Add a listener for an event.
- * @param {String} type Event type to attach listener to
+ * @param {string} type Event type to attach listener to
  * @param {Function} func Callback function
  * @param {Object} caller Callback object
  */
@@ -505,17 +957,22 @@ Mapstraction.prototype.addEventListener = function() {
 	if(arguments.length == 3) {
 		listener.back_compat_mode = false;
 		listener.callback_object = arguments[2];
+		// add handler attachment for the callback object
+		//[kolor]	listener.callback_object[listener.event_type].addHandler(listener.callback_function, listener.callback_object);
 	}
 	else {
 		listener.back_compat_mode = true;
 		listener.callback_object = null;
+		
+		// add handler attachment on the mapstraction object
+		//[kolor]	this[listener.event_type].addHandler(listener.callback_function, this);
 	}
 	this.eventListeners.push(listener);
 };
 
 /**
  * Call listeners for a particular event.
- * @param {String} sEventType Call listeners of this event type
+ * @param {string} sEventType Call listeners of this event type
  * @param {Object} oEventArgs Event args object to pass back to the callback
  */
 Mapstraction.prototype.callEventListeners = function(sEventType, oEventArgs) {
@@ -549,28 +1006,87 @@ Mapstraction.prototype.callEventListeners = function(sEventType, oEventArgs) {
 
 
 /**
- * addControls adds controls to the map. You specify which controls to add in
- * the associative array that is the only argument.
- * addControls can be called multiple time, with different args, to dynamically change controls.
+ * <p><code>addControls</code> adds (or removes) controls to/from the map. You specify which controls to add in
+ * the object literal that is the only argument.<p>
+ * <p>To remove all controls from the map, call <code>addControls</code> with an empty object literal as the
+ * argument.<p>
+ * <p>Each time <code>addControls</code> is called, those controls present in the <code>args</code> object literal will
+ * be added; those that are not specified or as specified as false will be removed.</p>
  *
+ * <pre>
  * args = {
- *	 pan:	  true,
- *	 zoom:	 'large' || 'small',
- *	 overview: true,
- *	 scale:	true,
- *	 map_type: true,
+ *	 pan:		true,
+ *	 zoom:		'large' | 'small',
+ *	 overview:	true,
+ *	 scale:		true,
+ *	 map_type:	true,
  * }
- * @param {array} args Which controls to switch on
+ * </pre>
+ * @param {Array} args Which controls to switch on
  */
 Mapstraction.prototype.addControls = function( args ) {
 	this.addControlsArgs = args;
-	this.invoker.go('addControls', arguments);
+	
+	if ('overview' in args && args.overview) {
+		if (typeof args.overview !== 'number') {
+			args.overview = 5; //default
+		}
+		this.addOverviewControls(args.overview);
+	} else {
+		this.removeOverviewControls();
+	}
+
+	if ('pan' in args && args.pan) {
+		this.addPanControls();
+	} else {
+		this.removePanControls();
+	}
+
+	if ('zoom' in args  && args.zoom ) { 
+		if (args.zoom  && args.zoom == 'large') {
+			this.addLargeControls();
+		} else
+		{
+			this.addSmallControls();
+		}
+	}
+	else {
+		this.removeSmallControls();
+		this.removeLargeControls();
+	}
+
+	if ('scale' in args && args.scale) {
+		this.addScaleControls();
+	}
+	else {
+		this.removeScaleControls();
+	}
+
+	if ('map_type' in args && args.map_type) {
+		this.addMapTypeControls();
+	}
+	else {
+		this.removeMapTypeControls();
+	}
+};
+
+/**
+	* Adds a map overview control to the map using the current base layer with a default zoom offset of 5
+	* @name mxn.Mapstraction#addOverviewControls
+	* @function
+	* @param {Number} to specify different zoomOffset for example 2, defaults to 5
+	*/
+Mapstraction.prototype.addOverviewControls = function (zoomOffset) {
+	if (typeof zoomOffset !== 'number') {
+		zoomOffset = 5; //default
+	}
+	this.invoker.go('addOverviewControls', [zoomOffset]);
 };
 
 /**
  * Adds a marker pin to the map
- * @param {Marker} marker The marker to add
- * @param {Boolean} old If true, doesn't add this marker to the markers array. Used by the "swap" method
+ * @param {mxn.Marker} marker The marker to add
+ * @param {boolean} old If true, doesn't add this marker to the markers array. Used by the "swap" method
  */
 Mapstraction.prototype.addMarker = function(marker, old) {
 	marker.mapstraction = this;
@@ -586,8 +1102,37 @@ Mapstraction.prototype.addMarker = function(marker, old) {
 };
 
 /**
+ * Update a marker on the map
+ * @param {Marker} marker The marker to update
+ */
+Mapstraction.prototype.updateMarker = function(marker, old) {
+
+	//close info bubble
+	marker.closeBubble();
+	marker.proprietary_infowindow = null;
+	
+	//remove marker in old api
+	if(!old){
+		var invokerOptions = {};
+		invokerOptions.overrideApi = true;
+		this.invoker.go('removeMarker', [marker.api, marker], invokerOptions);
+	}
+	
+	//modify the marker API
+	marker.api = this.api;
+	marker.map = this.maps[this.api];
+	marker.mapstraction = this;
+	
+	//add marker in new api
+	var propMarker = this.invoker.go('addMarker', arguments);
+	marker.setChild(propMarker);
+	
+	this.markerUpdated.fire({'marker': marker});
+};
+
+/**
  * addMarkerWithData will addData to the marker, then add it to the map
- * @param {Marker} marker The marker to add
+ * @param {mxn.Marker} marker The marker to add
  * @param {Object} data A data has to add
  */
 Mapstraction.prototype.addMarkerWithData = function(marker, data) {
@@ -606,14 +1151,15 @@ Mapstraction.prototype.addPolylineWithData = function(polyline, data) {
 };
 
 /**
- * removeMarker removes a Marker from the map
- * @param {Marker} marker The marker to remove
+ * Removes a Marker from the map
+ * @param {mxn.Marker} marker The marker to remove
  */
 Mapstraction.prototype.removeMarker = function(marker) {	
 	var current_marker;
 	for(var i = 0; i < this.markers.length; i++){
 		current_marker = this.markers[i];
 		if(marker == current_marker) {
+			marker.closeBubble();
 			this.invoker.go('removeMarker', arguments);
 			marker.onmap = false;
 			this.markers.splice(i, 1);
@@ -624,7 +1170,7 @@ Mapstraction.prototype.removeMarker = function(marker) {
 };
 
 /**
- * removeAllMarkers removes all the Markers on a map
+ * Removes all the Markers currently loaded on a map
  */
 Mapstraction.prototype.removeAllMarkers = function() {
 	var current_marker;
@@ -647,56 +1193,17 @@ Mapstraction.prototype.declutterMarkers = function(opts) {
 		return;
 	}
 
-	var map = this.maps[this.api];
-
-	switch(this.api)
-	{
-		//	case 'yahoo':
-		//
-		//	  break;
-		//	case 'google':
-		//
-		//	  break;
-		//	case 'openstreetmap':
-		//
-		//	  break;
-		//	case 'microsoft':
-		//
-		//	  break;
-		//	case 'openlayers':
-		//
-		//	  break;
-		case 'multimap':
-			/*
-			 * Multimap supports quite a lot of decluttering options such as whether
-			 * to use an accurate of fast declutter algorithm and what icon to use to
-			 * represent a cluster. Using all this would mean abstracting all the enums
-			 * etc so we're only implementing the group name function at the moment.
-			 */
-			map.declutterGroup(opts.groupName);
-			break;
-		//	case 'mapquest':
-		//
-		//	  break;
-		//	case 'map24':
-		//
-		//	  break;
-		case '  dummy':
-			break;
-		default:
-			if(this.debug) {
-				alert(this.api + ' not supported by Mapstraction.declutterMarkers');
-			}
-	}
+	throw new Error(this.api + ' not supported by Mapstraction.declutterMarkers');
 };
 
 /**
  * Add a polyline to the map
  * @param {Polyline} polyline The Polyline to add to the map
- * @param {Boolean} old If true replaces an existing Polyline
+ * @param {boolean} old If true replaces an existing Polyline
  */
 Mapstraction.prototype.addPolyline = function(polyline, old) {
 	polyline.api = this.api;
+	polyline.mapstraction = this;
 	polyline.map = this.maps[this.api];
 	var propPoly = this.invoker.go('addPolyline', arguments);
 	polyline.setChild(propPoly);
@@ -706,6 +1213,15 @@ Mapstraction.prototype.addPolyline = function(polyline, old) {
 	this.polylineAdded.fire({'polyline': polyline});
 };
 
+/**
+ * addPolylineWithData will addData to the polyline, then add it to the map
+ * @param {mxn.Polyline} polyline The polyline to add
+ * @param {Object} data A data has to add
+ */
+Mapstraction.prototype.addPolylineWithData = function(polyline, data) {
+	polyline.addData(data);
+	this.addPolyline(polyline);
+};
 // Private remove implementation
 var removePolylineImpl = function(polyline) {
 	this.invoker.go('removePolyline', arguments);
@@ -762,7 +1278,7 @@ var collectPoints = function(bMarkers, bPolylines, predicate) {
 			}
 		}
 	}
-	
+
 	return points;
 };
 
@@ -912,7 +1428,11 @@ Mapstraction.prototype.setImagePosition = function(id) {
 Mapstraction.prototype.addJSON = function(json) {
 	var features;
 	if (typeof(json) == "string") {
-		features = eval('(' + json + ')');
+		if (window.JSON && window.JSON.parse) {
+			features = window.JSON.parse(json);
+		} else {
+			features = eval('(' + json + ')');
+		}
 	} else {
 		features = json;
 	}
@@ -951,17 +1471,24 @@ Mapstraction.prototype.addJSON = function(json) {
 				break;
 			case "Polygon":
 				var points = [];
+				for (var j = 0; j < item.geometry.coordinates[0].length; j++) {
+					points.push(new LatLonPoint(item.geometry.coordinates[0][j][1], item.geometry.coordinates[0][j][0]));
+				}
 				polyline = new Polyline(points);
-				mapstraction.addPolylineWithData(polyline,{
+				this.addPolylineWithData(polyline,{
 					fillColor : item.poly_color,
+					//kolor]	fillOpacity : item.poly_opacity,
 					date : "new Date(\""+item.date+"\")",
 					category : item.source_id,
 					width : item.line_width,
 					opacity : item.line_opacity,
 					color : item.line_color,
-					polygon : true
+					closed : points[points.length-1].equals(points[0]) //first point = last point in the polygon so its closed
 				});
 				markers.push(polyline);
+				break;
+			case "Stylers":
+				this.changeMapStyle(item.geometry.stylers); //only for 'googlev3' api; apply styles to the map layer objects
 				break;
 			default:
 		// console.log("Geometry: " + features.items[i].geometry.type);
@@ -971,33 +1498,226 @@ Mapstraction.prototype.addJSON = function(json) {
 };
 
 /**
- * Adds a Tile Layer to the map
- *
- * Requires providing a parameterized tile url. Use {Z}, {X}, and {Y} to specify where the parameters
- *  should go in the URL.
- *
- * For example, the OpenStreetMap tiles are:
- *  m.addTileLayer("http://tile.openstreetmap.org/{Z}/{X}/{Y}.png", 1.0, "OSM", 1, 19, true);
- *
- * @param {tile_url} template url of the tiles.
- * @param {opacity} opacity of the tile layer - 0 is transparent, 1 is opaque. (default=0.6)
- * @param {copyright_text} copyright text to use for the tile layer. (default=Mapstraction)
- * @param {min_zoom} Minimum (furtherest out) zoom level that tiles are available (default=1)
- * @param {max_zoom} Maximum (closest) zoom level that the tiles are available (default=18)
- * @param {map_type} Should the tile layer be a selectable map type in the layers palette (default=false)
+ * Change the map Layer Styles
+ * @param {Array} stylersArray
  */
-Mapstraction.prototype.addTileLayer = function(tile_url, opacity, copyright_text, min_zoom, max_zoom, map_type) {
-	if(!tile_url) {
-		return;
+Mapstraction.prototype.changeMapStyle = function(stylersArray){
+	
+	//Note : only for 'googlev3' api
+	if(this.api == 'googlev3'){
+		/**
+		 * stylersArray format:
+		 * @see https://developers.google.com/maps/documentation/javascript/reference?hl=fr#MapTypeStyleFeatureType
+		 * var styleArray = {
+		 * 	features : [
+		 * 		{
+		 * 			type : "Feature",
+		 * 			geometry : {
+		 * 				type : "Stylers", //key name to apply Styles on map
+		 * 				stylers : [
+		 * 					{
+		 * 						featureType : "road",
+		 * 						elementType : "geometry",
+		 * 						stylers : [
+		 * 							{ "visibility": "on" },
+		 * 							{ "color": "#F4B741" }
+		 * 						]
+		 * 					},
+		 * 					{
+		 * 						featureType : "water",
+		 * 						elementType : "geometry",
+		 * 						stylers : [
+		 * 							{ visibility: "on" },
+		 * 							{ color : "#2e2ebe" }
+		 * 						] 
+		 * 					}
+		 * 				]
+		 * 			}
+		 * 		}
+		 * 	]
+		 * };
+		 */
+		this.invoker.go('changeMapStyle', [stylersArray]);
+	}
+};
+
+/**
+ * Adds and shows a Mapstraction tile map to the map, adding it to the Map Type control,
+ * if present.
+ * @name mxn.Mapstraction#addTileMap
+ * @function
+ * @param {mxn.TileMap} tileMap A Mapstraction <code>TileMap</code> object.
+ * @param {Object} [options] Object literal that specifies display options for the tile map.
+ * @param {Boolean} [options.addControl] Specifies whether the tile map should be added to the Map Type control.
+ * @param {Boolean} [options.makeCurrent] Specifies whether the tile map should be set as the current map type.
+ */
+
+Mapstraction.prototype.addTileMap = function(tile, options) {
+	if (typeof tile === 'string') {
+		var tileMap = this.providerToTileMap(tile);
+	} else {
+		var tileMap = tile;
+	}
+
+	tileMap.mxn = this;
+	tileMap.api = this.api;
+	tileMap.map = this.maps[this.api]; 
+
+	var opts = {
+		addControl: false,
+		makeCurrent: false
+	};
+
+	if (options) {
+		mxn.util.merge(opts, options);
+	}
+
+	var tileCache = null;
+	switch (tileMap.properties.type) {
+		case mxn.Mapstraction.TileType.BASE:
+			tileCache = this.customBaseMaps;
+			break;
+		case mxn.Mapstraction.TileType.OVERLAY:
+			tileCache = this.overlayMaps;
+			break;
+		case mxn.Mapstraction.TileType.UNKNOWN:
+			throw new Error('Invalid tile type supplied');
+		default:
+			throw new Error('Invalid tile type supplied');
 	}
 	
-	opacity = opacity || 0.6;
-	copyright_text = copyright_text || "Mapstraction";
-	min_zoom = min_zoom || 1;
-	max_zoom = max_zoom || 18;
-	map_type = map_type || false;
+	for (var i in tileCache) {
+		if (tileCache.hasOwnProperty(i)) {
+			var tile = tileCache[i];
+			if (tile.url === tileMap.url && tile.name === tileMap.properties.name) {
+				return tileMap;
+			}
+		}
+	}
 
-	return this.invoker.go('addTileLayer', [ tile_url, opacity, copyright_text, min_zoom, max_zoom, map_type] );
+	if (tileMap.prop_tilemap === null) {
+		tileMap.index = tileCache.length || 0;
+		tileMap.prop_tilemap = this.invoker.go('addTileMap', [tileMap]);
+
+		var entry = {
+			name: tileMap.properties.name,
+			label: tileMap.properties.options.label,
+			url: tileMap.properties.url,
+			index: tileMap.index,
+			inControl: false,
+			visible: false,
+			tileMap: tileMap
+		};
+		
+		tileCache.push(entry);
+		this.tileMapAdded.fire({
+			'tileMap': tileMap
+		});
+
+		if (opts.addControl && tileMap.properties.type === mxn.Mapstraction.TileType.BASE) {
+			tileMap.invoker.go('addToMapTypeControl', arguments);
+		}
+		if (opts.makeCurrent) {
+			if (tileMap.properties.type === mxn.Mapstraction.TileType.BASE) {
+				this.invoker.go('setMapType', [tileMap.properties.name]);
+			}
+			else {
+				tileMap.invoker.go('show', arguments);
+			}
+		}
+	}
+
+	return tileMap;
+};
+
+Mapstraction.prototype.providerToTileMap = function(providerName) {
+	var parts = providerName.split('.');
+	var valid = true;
+	
+	if (parts[0] !== 'mxn') {
+		valid = false;
+	}
+	else if (parts[1] !== 'BaseMapProviders') {
+		valid = false;
+	}
+	else if (!mxn.BaseMapProviders.hasOwnProperty(parts[2])) {
+		valid = false;
+	}
+	
+	if (!valid) {
+		throw new Error('No such tile map provider defined for ' + providerName);
+	}
+
+	var tileName = parts[2];
+	var variantName = parts[3];
+	
+	var provider = {
+		url: mxn.BaseMapProviders[tileName].url,
+		name: providerName,
+		type: mxn.Mapstraction.TileType.BASE,
+		options: {
+			label: mxn.BaseMapProviders[tileName].options.label,
+			alt: mxn.BaseMapProviders[tileName].options.alt,
+			attribution: null,
+			opacity: 1.0,
+			minZoom: 1,
+			maxZoom: 18,
+			subdomains: null
+		}
+	};
+	
+	if (mxn.BaseMapProviders[tileName].options) {
+		mxn.util.merge(provider.options, mxn.BaseMapProviders[tileName].options);
+	}
+
+	if (variantName && 'variants' in mxn.BaseMapProviders[tileName]) {
+		if (!(variantName in mxn.BaseMapProviders[tileName].variants)) {
+			throw new Error('No such variant (' + variantName + ') defined for tile map ' + tileName);
+		}
+		
+		var variant = mxn.BaseMapProviders[tileName].variants[variantName];
+		provider.url = variant.url || provider.url;
+		provider.name = variant.name || provider.name;
+		mxn.util.merge(provider.options, variant.options);
+	}
+	
+	var attributionReplacer = function(attr) {
+		if (attr.indexOf('{attribution.') === -1) {
+			return attr;
+		}
+		return attr.replace(/\{attribution.(\w*)\}/,
+			function (match, attributionName) {
+				return attributionReplacer(mxn.BaseMapProviders[attributionName].options.attribution);
+			}
+		);
+	};
+
+	provider.options.attribution = attributionReplacer(provider.options.attribution);
+
+	var tileKey = provider.options.keyName ? mxn.keys.get(provider.options.keyName) : '';
+	provider.url = provider.url.replace('{key}', encodeURIComponent(tileKey)).replace('{r}', '');
+
+	return new mxn.TileMap(provider);
+};
+
+Mapstraction.prototype.getDefaultBaseMap = function(type) {
+	for (var i=0; i<this.defaultBaseMaps.length; i++) {
+		if (type === this.defaultBaseMaps[i].mxnType) {
+			return this.defaultBaseMaps[i];
+		}
+	}
+	
+	return null;
+};
+
+Mapstraction.prototype.getCustomBaseMap = function(name) {
+	for (var i=0; i<this.customBaseMaps.length; i++) {
+		if (name === this.customBaseMaps[i].name) {
+			return this.customBaseMaps[i];
+		}
+	}
+	
+	return null;
 };
 
 /**
@@ -1139,7 +1859,14 @@ Mapstraction.prototype.applyFilter = function(o, f) {
 			}
 			break;
 		case 'eq':
-			if (o.getAttribute( f[0] ) == f[2]) {
+			if (o.getAttribute( f[0] ) != f[2]) {
+				vis = false;
+			}
+			break;
+		case 'in':
+			if ( typeof(o.getAttribute( f[0] )) == 'undefined' ) {
+				vis = false;
+			} else if (o.getAttribute( f[0] ).indexOf( f[2] ) == -1 ) {
 				vis = false;
 			}
 			break;
@@ -1151,7 +1878,7 @@ Mapstraction.prototype.applyFilter = function(o, f) {
 /**
  * getAttributeExtremes returns the minimum/maximum of "field" from all markers
  * @param {field} name of "field" to query
- * @returns {array} of minimum/maximum
+ * @returns {Array} of minimum/maximum
  */
 Mapstraction.prototype.getAttributeExtremes = function(field) {
 	var min;
@@ -1185,6 +1912,44 @@ Mapstraction.prototype.getMap = function() {
 	return this.maps[this.api];
 };
 
+//////////////////////////////
+//
+//   MapType
+//
+/////////////////////////////
+
+/**
+ * Defines a built-in map tile type.
+ * @name mxn.MapType
+ * @constructor
+ * @exports MapType as mxn.MapType
+ */
+
+var MapType = mxn.MapType = function() {
+	this.invoker = new mxn.Invoker(this, 'MapType');
+};
+
+mxn.addProxyMethods(MapType, [
+	/**
+	 * Convert the current map tile type from a proprietary map type to a Mapstraction map type.
+	 * @name mxn.MapType#fromProprietary
+	 * @function
+	 * @param {string} api The API ID of the proprietary map type.
+	 * @param {number} type The proprietary map type.
+	 * @return The corresponding Mapstraction map type.
+	 */
+	'fromProprietary',
+
+	/**
+	 * Convert a Mapstraction map type to the corresponding proprietary map type.
+	 * @name mxn.MapType#toProprietary
+	 * @function
+	 * @param {string} api The API ID of the proprietary map type.
+	 * @param {number} type The Mapstraction map type.
+	 * @return The corresponding proprietary map type.
+	 */
+	'toProprietary'
+], true);
 
 //////////////////////////////
 //
@@ -1193,55 +1958,62 @@ Mapstraction.prototype.getMap = function() {
 /////////////////////////////
 
 /**
- * LatLonPoint is a point containing a latitude and longitude with helper methods
+ * Defines a coordinate point, expressed as a latitude and longitude.
  * @name mxn.LatLonPoint
  * @constructor
- * @param {double} lat is the latitude
- * @param {double} lon is the longitude
+ * @param {number} lat The point's latitude
+ * @param {number} lon The point's longitude
  * @exports LatLonPoint as mxn.LatLonPoint
  */
 var LatLonPoint = mxn.LatLonPoint = function(lat, lon) {	
 	this.lat = Number(lat); // force to be numeric
 	this.lon = Number(lon);
-	this.lng = this.lon; // lets be lon/lng agnostic
+	this.lng = lon; // lets be lon/lng agnostic
 	
 	this.invoker = new mxn.Invoker(this, 'LatLonPoint');		
 };
 
 mxn.addProxyMethods(LatLonPoint, [ 
 	/**
-	 * Retrieve the lat and lon values from a proprietary point.
+	 * Extract the lat and lon values from a proprietary point.
 	 * @name mxn.LatLonPoint#fromProprietary
 	 * @function
-	 * @param {String} apiId The API ID of the proprietary point.
+	 * @param {string} api The API ID of the proprietary point.
 	 * @param {Object} point The proprietary point.
 	 */
 	'fromProprietary',
 	
 	/**
-	 * Converts the current LatLonPoint to a proprietary one for the API specified by apiId.
+	 * Converts the current LatLonPoint to a proprietary one for the API specified by <code>api</code>.
 	 * @name mxn.LatLonPoint#toProprietary
 	 * @function
-	 * @param {String} apiId The API ID of the proprietary point.
+	 * @param {string} api The API ID of the proprietary point.
 	 * @returns A proprietary point.
 	 */
 	'toProprietary'
 ], true);
 
 /**
- * toString returns a string represntation of a point
- * @returns a string like '51.23, -0.123'
- * @type String
+ * Returns a string representation of a point
+ * @name mxn.LatLonPoint#toString
+ * @param {Number} places Optional number of decimal places to display for the lat and long
+ * @returns A string like '51.23, -0.123'
+ * @type {string}
  */
-LatLonPoint.prototype.toString = function() {
-	return this.lat + ', ' + this.lon;
+LatLonPoint.prototype.toString = function(places) {
+	if (typeof places !== 'undefined') {
+		return this.lat.toFixed(places) + ', ' + this.lon.toFixed(places);
+	}
+	else {
+		return this.lat + ', ' + this.lon;
+	}
 };
 
 /**
- * distance returns the distance in kilometers between two points
- * @param {LatLonPoint} otherPoint The other point to measure the distance from to this one
- * @returns the distance between the points in kilometers
- * @type double
+ * Returns the distance in kilometers between two <code>mxn.LatLonPoint</code> objects.
+ * @param {mxn.LatLonPoint} otherPoint The other point to measure the distance from to this one
+ * @returns The distance between the points in kilometers
+ * @type {number}
  */
 LatLonPoint.prototype.distance = function(otherPoint) {
 	// Uses Haversine formula from http://www.movable-type.co.uk
@@ -1255,26 +2027,26 @@ LatLonPoint.prototype.distance = function(otherPoint) {
 };
 
 /**
- * equals tests if this point is the same as some other one
- * @param {LatLonPoint} otherPoint The other point to test with
+ * Tests if this <code>mxn.LatLonPoint</code> is equal to another point by precisely comparing the latitude and longitude values.
+ * @param {mxn.LatLonPoint} otherPoint The other point to test with
  * @returns true or false
- * @type boolean
+ * @type {boolean}
  */
 LatLonPoint.prototype.equals = function(otherPoint) {
 	return this.lat == otherPoint.lat && this.lon == otherPoint.lon;
 };
 
 /**
- * Returns latitude conversion based on current projection
- * @returns {Float} conversion
+ * Returns the latitude conversion based on the map's current projection
+ * @returns {number} conversion
  */
 LatLonPoint.prototype.latConv = function() {
 	return this.distance(new LatLonPoint(this.lat + 0.1, this.lon))*10;
 };
 
 /**
- * Returns longitude conversion based on current projection
- * @returns {Float} conversion
+ * Returns the longitude conversion based on the map's current projection
+ * @returns {number} conversion
  */
 LatLonPoint.prototype.lonConv = function() {
 	return this.distance(new LatLonPoint(this.lat, this.lon + 0.1))*10;
@@ -1288,86 +2060,192 @@ LatLonPoint.prototype.lonConv = function() {
 //////////////////////////
 
 /**
- * BoundingBox creates a new bounding box object
+ * Defines a bounding box, expressed as a rectangle by coordinates for the south west and north east corners.
  * @name mxn.BoundingBox
  * @constructor
- * @param {double} swlat the latitude of the south-west point
- * @param {double} swlon the longitude of the south-west point
- * @param {double} nelat the latitude of the north-east point
- * @param {double} nelon the longitude of the north-east point
+ * @param {number} swlat The latitude of the south-west point
+ * @param {number} swlon The longitude of the south-west point
+ * @param {number} nelat The latitude of the north-east point
+ * @param {number} nelon The longitude of the north-east point
  * @exports BoundingBox as mxn.BoundingBox
  */
 var BoundingBox = mxn.BoundingBox = function(swlat, swlon, nelat, nelon) {
 	//FIXME throw error if box bigger than world
 	this.sw = new LatLonPoint(swlat, swlon);
 	this.ne = new LatLonPoint(nelat, nelon);
+	this.se = new LatLonPoint(swlat, nelon);
+	this.nw = new LatLonPoint(nelat, swlon);
 };
 
 /**
- * getSouthWest returns a LatLonPoint of the south-west point of the bounding box
- * @returns the south-west point of the bounding box
- * @type LatLonPoint
+ * Returns the <code>mxn.LatLonPoint</code> of the south-west point of the bounding box
+ * @returns The south-west point of the bounding box
+ * @type {mxn.LatLonPoint}
  */
 BoundingBox.prototype.getSouthWest = function() {
 	return this.sw;
 };
 
 /**
- * getNorthEast returns a LatLonPoint of the north-east point of the bounding box
- * @returns the north-east point of the bounding box
- * @type LatLonPoint
+ * Returns the <code>mxn.LatLonPoint</code> of the south-east point of the bounding box
+ * @returns The south-east point of the bounding box
+ * @type {mxn.LatLonPoint}
+ */
+BoundingBox.prototype.getSouthEast = function() {
+	return this.se;
+};
+
+/**
+ * Returns the <code>mxn.LatLonPoint</code> of the north-west point of the bounding box
+ * @returns The north-west point of the bounding box
+ * @type {mxn.LatLonPoint}
+ */
+BoundingBox.prototype.getNorthWest = function() {
+	return this.nw;
+};
+
+/**
+ * Returns the <code>mxn.LatLonPoint</code> of the north-east point of the bounding box
+ * @returns The north-east point of the bounding box
+ * @type {mxn.LatLonPoint}
  */
 BoundingBox.prototype.getNorthEast = function() {
 	return this.ne;
 };
 
 /**
- * isEmpty finds if this bounding box has zero area
- * @returns whether the north-east and south-west points of the bounding box are the same point
- * @type boolean
+ * Determines if this <code>mxn.BoundingBox</code> has a zero area
+ * @returns Whether the north-east and south-west points of the bounding box are the same point
+ * @type {boolean}
  */
 BoundingBox.prototype.isEmpty = function() {
 	return this.ne == this.sw; // is this right? FIXME
 };
 
 /**
- * contains finds whether a given point is within a bounding box
- * @param {LatLonPoint} point the point to test with
- * @returns whether point is within this bounding box
- * @type boolean
+ * Determines whether a given <code>mxn.LatLonPoint</code> is within an <code>mxn.BoundingBox</code>
+ * @param {mxn.LatLonPoint} point the point to test with
+ * @returns Whether point is within this bounding box
+ * @type {boolean}
  */
-BoundingBox.prototype.contains = function(point){
-	return point.lat >= this.sw.lat && point.lat <= this.ne.lat && point.lon >= this.sw.lon && point.lon <= this.ne.lon;
+BoundingBox.prototype.contains = function(point) {
+	return point.lat >= this.sw.lat && point.lat <= this.ne.lat &&
+		((this.sw.lon <= this.ne.lon && point.lon >= this.sw.lon && point.lon <= this.ne.lon) ||
+			(this.sw.lon > this.ne.lon && (point.lon >= this.sw.lon || point.lon <= this.ne.lon)));
 };
 
 /**
- * toSpan returns a LatLonPoint with the lat and lon as the height and width of the bounding box
- * @returns a LatLonPoint containing the height and width of this bounding box
- * @type LatLonPoint
+ * Returns an <code>mxn.LatLonPoint</code> with the lat and lon as the height and width of the <code>mxn.BoundingBox</code>
+ * @returns A <code>mxn.LatLonPoint</code> containing the height and width of this the <code>mxn.BoundingBox</code>
+ * @type {mxn.LatLonPoint}
  */
 BoundingBox.prototype.toSpan = function() {
 	return new LatLonPoint( Math.abs(this.sw.lat - this.ne.lat), Math.abs(this.sw.lon - this.ne.lon) );
 };
 
 
+/**
+ * Returns a string representation of an <code>mxn.BoundingBox</code>
+ * @param {Number} [places] Optional number of decimal places to display for each lat and long
+ * @returns A string like <code>SW: 52.62647572585443, 41.90677719368304, NE: 55.21343254471387, 56.01322251932069</code>
+ * @type {string}
+ */
+BoundingBox.prototype.toString = function(places) {
+	var sw;
+	var ne;
+	
+	if (typeof places !== 'undefined') {
+		sw = this.sw.toString(places);
+		ne = this.ne.toString(places);
+	}
+	else {
+
+		sw = this.sw;
+		ne = this.ne;
+	}
+
+	return 'SW: ' + sw +  ', NE: ' + ne;
+};
 
 /**
- * extend extends the bounding box to include the new point
+ * getArea returns the area (in square degrees) of the bounding box
+ * @returns a floating-point number with the area
+ * @type double
+ */
+BoundingBox.prototype.getArea = function() {
+    dims = this.toSpan();
+    return dims.lat*dims.lon;
+};
+
+BoundingBox.prototype.getCenter = function() {
+    return new LatLonPoint(
+        (this.ne.lat + this.sw.lat)/2,
+        (this.ne.lon + this.sw.lon)/2
+    );
+}
+
+BoundingBox.prototype.zoom = function(ratio) {
+    center = this.getCenter()
+    halfheight = this.ne.lat - center.lat;
+    halfwidth = this.ne.lon - center.lon;
+
+    this.extend(new LatLonPoint(
+        center.lat + halfheight*ratio,
+        center.lon + halfwidth*ratio
+    ));
+    this.extend(new LatLonPoint(
+        center.lat - halfheight*ratio,
+        center.lon - halfwidth*ratio
+    ));
+}
+
+BoundingBox.prototype.reset = function() {
+    this.ne.lat = this.ne.lon = this.sw.lat = this.sw.lon = null;
+}
+
+
+/**
+ * Extends the <code>mxn.BoundingBox</code> to include the new the <code>mxn.LatLonPoint</code>
+ * @param {mxn.LatLonPoint} point The <code>mxn.LatLonPoint</code> around which the <code>mxn.BoundingBox</code> should be extended
  */
 BoundingBox.prototype.extend = function(point) {
+	var extended = false;
 	if (this.sw.lat > point.lat) {
 		this.sw.lat = point.lat;
+		extended = true;
 	}
 	if (this.sw.lon > point.lon) {
 		this.sw.lon = point.lon;
+		extended = true;
 	}
 	if (this.ne.lat < point.lat) {
 		this.ne.lat = point.lat;
+		extended = true;
 	}
 	if (this.ne.lon < point.lon) {
 		this.ne.lon = point.lon;
+		extended = true;
+	}
+	
+	if (extended) {
+		this.se = new LatLonPoint(this.sw.lat, this.ne.lon);
+		this.nw = new LatLonPoint(this.ne.lat, this.sw.lon);
 	}
 	return;
+};
+
+/**
+ * Determines whether a given <code>mxn.BoundingBox</code> intersects another <code>mxn.BoundingBox</code>
+ * @param {mxn.BoundingBox} other The <code>mxn.BoundingBox</code> to test against
+ * @returns Whether the current <code>mxn.BoundingBox</code> overlaps the other
+ * @type {boolean}
+ */
+BoundingBox.prototype.intersects = function(other) {
+	return this.sw.lat <= other.ne.lat && this.ne.lat >= other.sw.lat &&
+		((this.sw.lon <= this.ne.lon && other.sw.lon <= other.ne.lon && this.sw.lon <= other.ne.lon && this.ne.lon >= other.sw.lon) ||
+			(this.sw.lon > this.ne.lon && other.sw.lon > other.ne.lon) ||
+			(this.sw.lon > this.ne.lon && other.sw.lon <= other.ne.lon && (this.sw.lon <= other.ne.lon || this.ne.lon >= other.sw.lon)) ||
+			(this.sw.lon <= this.ne.lon && other.sw.lon > other.ne.lon && (this.ne.lon >= other.sw.lon || this.sw.lon <= other.ne.lon)));
 };
 
 //////////////////////////////
@@ -1377,10 +2255,10 @@ BoundingBox.prototype.extend = function(point) {
 ///////////////////////////////
 
 /**
- * Marker create's a new marker pin
+ * Creates a Mapstraction map marker capable of showing an optional <code>infoBubble</code> pop-up.
  * @name mxn.Marker
  * @constructor
- * @param {LatLonPoint} point the point on the map where the marker should go
+ * @param {mxn.LatLonPoint} point The point specifying where on the map the <code>mxn.Marker</code> should be positioned.
  * @exports Marker as mxn.Marker
  */
 var Marker = mxn.Marker = function(point) {
@@ -1393,7 +2271,10 @@ var Marker = mxn.Marker = function(point) {
 	mxn.addEvents(this, [ 
 		'openInfoBubble',	// Info bubble opened
 		'closeInfoBubble', 	// Info bubble closed
-		'click'				// Marker clicked
+		'animateMarker',	// Animate marker
+		'click',			// Marker clicked
+		'dragend',			// Marker drag end
+		'rightclick'		// Marker right-clicked
 	]);
 };
 
@@ -1402,7 +2283,7 @@ mxn.addProxyMethods(Marker, [
 	 * Retrieve the settings from a proprietary marker.
 	 * @name mxn.Marker#fromProprietary
 	 * @function
-	 * @param {String} apiId The API ID of the proprietary point.
+	 * @param {string} api The API ID of the proprietary point.
 	 * @param {Object} marker The proprietary marker.
 	 */
 	'fromProprietary',
@@ -1413,16 +2294,29 @@ mxn.addProxyMethods(Marker, [
 	 * @function
 	 */
 	'hide',
+	/**
+	 * Activate the marker animation
+	 * @name mxn.Marker#startMarkerAnimation
+	 * @function
+	 */
+	'startMarkerAnimation',
 	
 	/**
-	 * Open the marker's info bubble.
+	 * Stop the marker animation
+	 * @name mxn.Marker#stopMarkerAnimation
+	 * @function
+	 */
+	'stopMarkerAnimation',
+	
+	/**
+	 * Open the marker's <code>infoBubble</code> pop-up
 	 * @name mxn.Marker#openBubble
 	 * @function
 	 */
 	'openBubble',
 	
 	/**
-	 * Closes the marker's info bubble.
+	 * Closes the marker's <code>infoBubble</code> pop-up
 	 * @name mxn.Marker#closeBubble
 	 * @function
 	 */
@@ -1436,11 +2330,11 @@ mxn.addProxyMethods(Marker, [
 	'show',
 	
 	/**
-	 * Converts the current Marker to a proprietary one for the API specified by apiId.
+	 * Converts the current Marker to a proprietary one for the API specified by <code>api</code>.
 	 * @name mxn.Marker#toProprietary
 	 * @function
-	 * @param {String} apiId The API ID of the proprietary marker.
-	 * @returns A proprietary marker.
+	 * @param {string} api The API ID of the proprietary marker.
+	 * @returns {Object} A proprietary marker.
 	 */
 	'toProprietary',
 	
@@ -1452,19 +2346,54 @@ mxn.addProxyMethods(Marker, [
 	'update'
 ]);
 
-Marker.prototype.setChild = function(some_proprietary_marker) {
-	this.proprietary_marker = some_proprietary_marker;
-	some_proprietary_marker.mapstraction_marker = this;
+/**
+ * Sets a proprietary marker as a child of the current <code>mxn.Marker</code>.
+ * @name mxn.Marker#setChild
+ * @function
+ * @param {Object} childMarker The proprietary marker's object
+ */
+Marker.prototype.setChild = function(childMarker) {
+	this.proprietary_marker = childMarker;
+	childMarker.mapstraction_marker = this;
 	this.onmap = true;
 };
 
+/**
+ * Sets the label text of the current <code>mxn.Marker</code>. The label is used in some maps
+ * API implementation as the text to be displayed when the mouse pointer hovers over the marker.
+ * @name mxn.Marker#setLabel
+ * @function
+ * @param {string} labelText The text to be used for the label
+ */
 Marker.prototype.setLabel = function(labelText) {
 	this.labelText = labelText;
 };
 
 /**
- * addData conviniently set a hash of options on a marker
- * @param {Object} options An object literal hash of key value pairs. Keys are: label, infoBubble, icon, iconShadow, infoDiv, draggable, hover, hoverIcon, openBubble, groupName.
+ * Sets the properties of a marker via an object literal, which contains the following
+ * property name/value pairs:
+ *
+ * <pre>
+ * options = {
+ *	label: 'marker label; see <code>mxn.Marker.setLabel()</code>',
+ *	infoBubble: 'infoBubble text or HTML, see <code>mxn.Marker.setInfoBubble()</code>',
+ *	icon: 'icon image URL, see <code>mxn.Marker.setIcon()</code>',
+ *	iconSize: 'icon image size, see <code>mxn.Marker.setIcon()</code>',
+ *	iconAnchor: 'icon image anchor, see <code>mxn.Marker.setIcon()</code>',
+ *	iconShadow: 'icon shadow image URL, see <code>mxn.Marker.setShadowIcon()</code>',
+ *	iconShadowSize: 'icon shadow size, see <code>mxn.Marker.setShadowIcon()</code>',
+ *	infoDiv: 'informational div, see <code>mxn.Marker.setInfoDiv()</code>',
+ *	draggable: 'draggable state, see <code>mxn.Marker.setDraggable()</code>',
+ *	hover: 'hover text, see <code>mxn.Marker.setHover()</code>',
+ *	hoverIcon: 'hover icon URL, see <code>mxn.Marker.setHoverIcon()</code>',
+ *	openBubble: 'if specified, calls <code>mxn.Marker.openBubble()</code>',
+ *	closeBubble: 'if specified, calls <code>mxn.Marker.closeBubble()</code>',
+ *	groupName: 'marker group name, see <code>mxn.Marker.setGroupName()</code>'
+ * };
+ * </pre>
+ *
+ * <p>Any other literal name value pairs are added to the marker's list of properties.</p>
+ * @param {Object} options An object literal of property name/value pairs.
  */
 Marker.prototype.addData = function(options){
 	for(var sOptKey in options) {
@@ -1495,6 +2424,9 @@ Marker.prototype.addData = function(options){
 						this.setIcon(options.iconShadow);
 					}
 					break;
+				case 'infoTooltip':
+					this.setInfoTooltip(options.infoTooltip);
+					break;
 				case 'infoDiv':
 					this.setInfoDiv(options.infoDiv[0],options.infoDiv[1]);
 					break;
@@ -1503,6 +2435,7 @@ Marker.prototype.addData = function(options){
 					break;
 				case 'hover':
 					this.setHover(options.hover);
+					this.setHoverIcon(options.hoverIcon);
 					break;
 				case 'hoverIcon':
 					this.setHoverIcon(options.hoverIcon);
@@ -1527,27 +2460,47 @@ Marker.prototype.addData = function(options){
 };
 
 /**
- * Sets the html/text content for a bubble popup for a marker
- * @param {String} infoBubble the html/text you want displayed
+ * Sets the HTML or text content for the marker's <code>InfoBubble</code> pop-up.
+ * @param {string} infoBubble The HTML or plain text to be displayed
  */
 Marker.prototype.setInfoBubble = function(infoBubble) {
 	this.infoBubble = infoBubble;
 };
 
 /**
- * Sets the text and the id of the div element where to the information
- * useful for putting information in a div outside of the map
- * @param {String} infoDiv the html/text you want displayed
- * @param {String} div the element id to use for displaying the text/html
+ * Sets the text content and the id of the <code>DIV</code> element to display additional
+ * information associated with the marker; useful for putting information in a <code>DIV</code>
+ * outside of the map
+ * @param {string} infoDiv The HMTML or text content to be displayed
+ * @param {string} div The element id to use for displaying the HTML or text content
  */
-Marker.prototype.setInfoDiv = function(infoDiv,div){
+Marker.prototype.setInfoDiv = function(infoDiv, div){
 	this.infoDiv = infoDiv;
 	this.div = div;
 };
 
 /**
+ * Sets the label text of the current <code>mxn.Marker</code>. The label is used in some maps
+ * API implementation as the text to be displayed when the mouse pointer hovers over the marker.
+ * @name mxn.Marker#setLabel
+ * @function
+ * @param {string} labelText The text to be used for the label
+ */
+Marker.prototype.setLabel = function(labelText) {
+	this.labelText = labelText;
+};
+
+/**
+ * Sets the text content for a tooltip on a marker
+ * @param {String} tooltipText The text you want displayed
+ */
+Marker.prototype.setInfoTooltip = function(tooltipText){
+	this.tooltipText = tooltipText;
+};
+
+/**
  * Sets the icon for a marker
- * @param {String} iconUrl The URL of the image you want to be the icon
+ * @param {string} iconUrl The URL of the image you want to be the icon
  */
 Marker.prototype.setIcon = function(iconUrl, iconSize, iconAnchor) {
 	this.iconUrl = iconUrl;
@@ -1561,9 +2514,9 @@ Marker.prototype.setIcon = function(iconUrl, iconSize, iconAnchor) {
 
 /**
  * Sets the size of the icon for a marker
- * @param {Array} iconSize The array size in pixels of the marker image: [ width, height ]
+ * @param {Array} iconSize The array size in pixels of the marker image: <code>[width, height]</code>
  */
-Marker.prototype.setIconSize = function(iconSize){
+Marker.prototype.setIconSize = function(iconSize) {
 	if(iconSize) {
 		this.iconSize = iconSize;
 	}
@@ -1571,7 +2524,7 @@ Marker.prototype.setIconSize = function(iconSize){
 
 /**
  * Sets the anchor point for a marker
- * @param {Array} iconAnchor The array offset in pixels of the anchor point from top left: [ right, down ]
+ * @param {Array} iconAnchor The array offset in pixels of the anchor point from top left: <code>[right, down]</code>
  */
 Marker.prototype.setIconAnchor = function(iconAnchor){
 	if(iconAnchor) {
@@ -1581,7 +2534,7 @@ Marker.prototype.setIconAnchor = function(iconAnchor){
 
 /**
  * Sets the icon for a marker
- * @param {String} iconUrl The URL of the image you want to be the icon
+ * @param {string} iconUrl The URL of the image you want to be the icon
  */
 Marker.prototype.setShadowIcon = function(iconShadowUrl, iconShadowSize){
 	this.iconShadowUrl = iconShadowUrl;
@@ -1590,46 +2543,60 @@ Marker.prototype.setShadowIcon = function(iconShadowUrl, iconShadowSize){
 	}
 };
 
+/**
+ * Sets the icon to be used on hover
+ * @param {strong} hoverIconUrl The URL of the image to be used
+ */
 Marker.prototype.setHoverIcon = function(hoverIconUrl){
 	this.hoverIconUrl = hoverIconUrl;
 };
 
 /**
  * Sets the draggable state of the marker
- * @param {Bool} draggable set to true if marker should be draggable by the user
+ * @param {boolean} draggable Set to <code>true</code> if the marker should be draggable by the user
  */
 Marker.prototype.setDraggable = function(draggable) {
 	this.draggable = draggable;
 };
 
 /**
- * Sets that the marker info is displayed on hover
- * @param {Boolean} hover set to true if marker should display info on hover
+ * Sets that the marker label is to be displayed on hover
+ * @param {boolean} hover Set to <code>true</code> if the marker should display the label on hover
  */
 Marker.prototype.setHover = function(hover) {
 	this.hover = hover;
 };
 
 /**
- * Markers are grouped up by this name. declutterGroup makes use of this.
+ * Sets the z-index value for the marker
+ * @param {number} zIndex Set the z-index value for the marker
  */
-Marker.prototype.setGroupName = function(sGrpName) {
-	this.groupName = sGrpName;
+Marker.prototype.setZIndex = function(zIndex) {
+	this.zIndex = zIndex;
 };
 
 /**
- * Set an arbitrary key/value pair on a marker
- * @param {String} key
- * @param value
+ * Add this marker to a named group; used in decluttering a group of markers.
+ * @param {string} groupName Name of the marker's group
+ * @see mxn.Mapstraction.declutterGroup
+ */
+Marker.prototype.setGroupName = function(groupName) {
+	this.groupName = groupName;
+};
+
+/**
+ * Set an arbitrary property name and value on a marker
+ * @param {string} key The property key name
+ * @param {string} value The property value to be associated with the key
  */
 Marker.prototype.setAttribute = function(key,value) {
 	this.attributes[key] = value;
 };
 
 /**
- * getAttribute: gets the value of "key"
- * @param {String} key
- * @returns value
+ * Gets the value of a marker's property
+ * @param {string} key The key whose value is to be returned
+ * @returns {string} The value associated with the key
  */
 Marker.prototype.getAttribute = function(key) {
 	return this.attributes[key];
@@ -1641,10 +2608,10 @@ Marker.prototype.getAttribute = function(key) {
 ///////////////
 
 /**
- * Instantiates a new Polyline.
+ * Creates a Mapstraction Polyline; either an open-ended polyline or an enclosed polygon.
  * @name mxn.Polyline
  * @constructor
- * @param {Point[]} points Points that make up the Polyline.
+ * @param {Array} points Array of <code>mxn.LatLonPoint</code> that make up the Polyline.
  * @exports Polyline as mxn.Polyline
  */
 var Polyline = mxn.Polyline = function(points) {
@@ -1655,6 +2622,12 @@ var Polyline = mxn.Polyline = function(points) {
 	this.proprietary_polyline = false;
 	this.pllID = "mspll-"+new Date().getTime()+'-'+(Math.floor(Math.random()*Math.pow(2,16)));
 	this.invoker = new mxn.Invoker(this, 'Polyline', function(){return this.api;});
+	this.color = "#000000";
+	this.width = 3;
+	this.opacity = 0.5;
+	this.closed = false;
+	this.fillColor = "#808080";
+	this.fillOpacity = 1.0;
 };
 
 mxn.addProxyMethods(Polyline, [ 
@@ -1663,7 +2636,7 @@ mxn.addProxyMethods(Polyline, [
 	 * Retrieve the settings from a proprietary polyline.
 	 * @name mxn.Polyline#fromProprietary
 	 * @function
-	 * @param {String} apiId The API ID of the proprietary polyline.
+	 * @param {string} api The API ID of the proprietary polyline.
 	 * @param {Object} polyline The proprietary polyline.
 	 */
 	'fromProprietary', 
@@ -1683,11 +2656,11 @@ mxn.addProxyMethods(Polyline, [
 	'show',
 	
 	/**
-	 * Converts the current Polyline to a proprietary one for the API specified by apiId.
+	 * Converts the current Polyline to a proprietary one for the API specified by <code>api</code>.
 	 * @name mxn.Polyline#toProprietary
 	 * @function
-	 * @param {String} apiId The API ID of the proprietary polyline.
-	 * @returns A proprietary polyline.
+	 * @param {string} api The API ID of the proprietary polyline.
+	 * @returns {Object} A proprietary polyline.
 	 */
 	'toProprietary',
 	
@@ -1700,8 +2673,21 @@ mxn.addProxyMethods(Polyline, [
 ]);
 
 /**
- * addData conviniently set a hash of options on a polyline
- * @param {Object} options An object literal hash of key value pairs. Keys are: color, width, opacity, closed, fillColor.
+ * <p>Sets the properties of a polyline via an object literal, which contains the following
+ * property name/value pairs:</p>
+ *
+ * <pre>
+ * options = {
+ *	color: 'line color; see <code>mxn.Polyline.setColor()</code>',
+ *	width: 'line stroke width; see <code>mxn.Polyline.setWidth()</code>',
+ *	opacity: 'polyline opacity; see <code>mxn.Polyline.setOpacity()</code>',
+ *	closed: 'polyline or polygon; see <code>mxn.Polyline.setClosed()</code>',
+ *	fillColor: 'fill color; see <code>mxn.Polyline.seFillColor()</code>',
+ * };
+ * </pre>
+ *
+ * <p>Any other literal name value pairs are added to the marker's list of properties.</p>
+ * @param {Object} options An object literal of property name/value pairs.
  */
 Polyline.prototype.addData = function(options){
 	for(var sOpt in options) {
@@ -1722,6 +2708,9 @@ Polyline.prototype.addData = function(options){
 				case 'fillColor':
 					this.setFillColor(options.fillColor);
 					break;
+				case 'fillOpacity':
+					this.setFillOpacity(options.fillOpacity);
+					break;
 				default:
 					this.setAttribute(sOpt, options[sOpt]);
 					break;
@@ -1730,30 +2719,34 @@ Polyline.prototype.addData = function(options){
 	}
 };
 
-Polyline.prototype.setChild = function(some_proprietary_polyline) {
-	this.proprietary_polyline = some_proprietary_polyline;
+/**
+ * Sets a proprietary polyline as a child of the current <code>mxn.Polyline</code>.
+ * @param {Object} childPolyline The proprietary polyline's object
+ */
+Polyline.prototype.setChild = function(childPolyline) {
+	this.proprietary_polyline = childPolyline;
 	this.onmap = true;
 };
 
 /**
- * in the form: #RRGGBB
- * Note map24 insists on upper case, so we convert it.
+ * Sets the line color for the polyline.
+ * @param {string} color RGB color expressed in the form <code>#RRGGBB</code>
  */
 Polyline.prototype.setColor = function(color){
 	this.color = (color.length==7 && color[0]=="#") ? color.toUpperCase() : color;
 };
 
 /**
- * Stroke width of the polyline
- * @param {Integer} width
+ * Sets the line stroke width of the polyline
+ * @param {number} width Line stroke width in pixels.
  */
 Polyline.prototype.setWidth = function(width){
 	this.width = width;
 };
 
 /**
- * A float between 0.0 and 1.0
- * @param {Float} opacity
+ * Sets the polyline opacity.
+ * @param {number} opacity A number between <code>0.0</code> (transparent) and <code>1.0</code> (opaque)
  */
 Polyline.prototype.setOpacity = function(opacity){
 	this.opacity = opacity;
@@ -1761,34 +2754,41 @@ Polyline.prototype.setOpacity = function(opacity){
 
 /**
  * Marks the polyline as a closed polygon
- * @param {Boolean} bClosed
+ * @param {boolean} closed Specify as <code>true</code> to mark the polyline as an enclosed polygon
  */
-Polyline.prototype.setClosed = function(bClosed){
-	this.closed = bClosed;
+Polyline.prototype.setClosed = function(closed){
+	this.closed = closed;
 };
 
 /**
- * Fill color for a closed polyline as HTML color value e.g. #RRGGBB
- * @param {String} sFillColor HTML color value #RRGGBB
+ * Sets the fill color for a closed polyline.
+ * @param {string} color RGB color expressed in the form <code>#RRGGBB</code>
  */
-Polyline.prototype.setFillColor = function(sFillColor) {
-	this.fillColor = sFillColor;
+Polyline.prototype.setFillColor = function(fillColor) {
+	this.fillColor = fillColor;
 };
 
+/**
+ * Fill opacity for a closed polyline as a float between 0.0 and 1.0
+ * @param {Float} fill opacity
+ */
+Polyline.prototype.setFillOpacity = function(sFillOpacity) {
+	this.fillOpacity = sFillOpacity;
+};
 
 /**
- * Set an arbitrary key/value pair on a polyline
- * @param {String} key
- * @param value
+ * Set an arbitrary property name and value on a polyline
+ * @param {string} key The property key name
+ * @param {string} value The property value to be associated with the key
  */
-Polyline.prototype.setAttribute = function(key,value) {
+Polyline.prototype.setAttribute = function(key, value) {
 	this.attributes[key] = value;
 };
 
 /**
- * Gets the value of "key"
- * @param {String} key
- * @returns value
+ * Gets the value of a polyline's property
+ * @param {string} key The key whose value is to be returned
+ * @returns {string} The value associated with the key
  */
 Polyline.prototype.getAttribute = function(key) {
 	return this.attributes[key];
@@ -1796,7 +2796,7 @@ Polyline.prototype.getAttribute = function(key) {
 
 /**
  * Simplifies a polyline, averaging and reducing the points
- * @param {Number} tolerance (1.0 is a good starting point)
+ * @param {number} tolerance The simplification tolerance; 1.0 is a good starting point
  */
 Polyline.prototype.simplify = function(tolerance) {
 	var reduced = [];
@@ -1826,11 +2826,12 @@ Polyline.prototype.simplify = function(tolerance) {
 ///////////////
 
 /**
- * Creates a new radius object for drawing circles around a point, does a lot of initial calculation to increase load time
+ * Creates a Mapstraction Radius for drawing circles around a given point. Note that creating
+ * a radius performs a lot of initial calculation which can lead to increased page load times.
  * @name mxn.Radius
  * @constructor
- * @param {LatLonPoint} center LatLonPoint of the radius
- * @param {Number} quality Number of points that comprise the approximated circle (20 is a good starting point)
+ * @param {mxn.LatLonPoint} center Central <code>mxn.LatLonPoint</code> of the radius
+ * @param {number} quality Number of points that comprise the approximated circle (20 is a good starting point)
  * @exports Radius as mxn.Radius
  */
 var Radius = mxn.Radius = function(center, quality) {
@@ -1848,10 +2849,10 @@ var Radius = mxn.Radius = function(center, quality) {
 };
 
 /**
- * Returns polyline of a circle around the point based on new radius
- * @param {Radius} radius
- * @param {Color} color
- * @returns {Polyline} Polyline
+ * Returns the <code>mxn.Polyline</code> of a circle around the point based on a new radius value.
+ * @param {number} radius The new radius value
+ * @param {string} color RGB fill color expressed in the form <code>#RRGGBB</code>
+ * @returns {Polyline} The calculated <code>mxn.Polyline</code>
  */
 Radius.prototype.getPolyline = function(radius, color) {
 	var points = [];
@@ -1868,10 +2869,101 @@ Radius.prototype.getPolyline = function(radius, color) {
 	points.push(points[0]);
 
 	var line = new Polyline(points);
+	//TODO : line.setClosed(false);
 	line.setColor(color);
 
 	return line;
 };
 
+//////////////////////////////
+//
+//  TileMap
+//
+///////////////////////////////
 
+/**
+ * <p>Creates a standalone Mapstraction tile map, which can be selected for display in addition
+ * to the built in Mapstraction map types. When added to the map, a tile map is automatically
+ * added to the Mapstraction Map Type control, if present.</p>
+ *
+ * <p>Creating a TileMap requires providing a templated map tile server URL. Use the following
+ * template codes to specify where the parameters should be substituted in the templated URL.
+ * <ul>
+ * <li><code>{S}</code> is the (optional) subdomain to be used in the URL.</li>
+ * <li><code>{Z}</code> is the zoom level.</li>
+ * <li><code>{X}</code> is the longitude of the tile.</li>
+ * <li><code>{Y}</code> is the latitude of the tile.</li>
+ * </ul>
+ * </p>
+ *
+ * <p>Some examples of templated tile server URLs are ...	
+ * <ul>
+ * <li>OpenStreetMap - <code>http://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png</code></li>
+ * <li>Stamen Toner - <code>http://tile.stamen.com/toner/{z}/{z}/{y}.png</code></li>
+ * <li>MapQuest OSM - <code>http://otile{s}.mqcdn.com/tiles/1.0.0/map/{z}/{x}/{y}.jpg</code></li>
+ * <li>MapQuest Open Aerial - <code>http://otile{s}.mqcdn.com/tiles/1.0.0/sat/{z}/{x}/{y}.jpg</code></li>
+ * </ul>
+ * </p>
+ * 
+ * @name mxn.TileMap
+ * @constructor
+ * @param {Object} properties Object literal that defines the tile map.
+ * @param {String} properties.url Template URL of the tile map.
+ * @param {String} properties.name The name of the tile map; this should be unique across all tile maps added to the map.
+ * @param {String} properties.options.label The label to be used for the tile map in the Map Type control.
+ * @param {String} [properties.options.alt] Alternate text for the tile map; used as hover text if the Map Type control supports this.
+ * @param {String} [properties.options.attribution] The attribution and/or copyright text to use for the tile map.
+ * @param {Float} [properties.options.opacity] The opacity of the tile map; from 0.0 (transparent) to 1.0 (opaque). Default: 1.0.
+ * @param {Int} [properties.options.minZoom] Minimum (furthest out) zoom level that the tile map tiles are available for. Default: 1.
+ * @param {Int} [properties.options.maxZoom] Maximum (closest in) zoom level that the tile map tiles are available for. Default: 18.
+ * @param {String|String[]} [properties.options.subdomains] List of subdomains that the tile map tiles served from <code>url</code> refers to. Can be specified as a string, <code>abc</code> or as an array, <code>[1, 2, 3]</code>
+ * @return {Object} The tile map object
+ * @exports TileMap as mxn.TileMap
+ */
+
+var TileMap = mxn.TileMap = function(properties) {
+	this.api = null;
+	this.mxn = null;
+	this.map = null;
+	this.index = null;
+	this.prop_tilemap = null;
+	this.properties = this.applyDefaults(properties);
+	this.invoker = new mxn.Invoker(this, 'TileMap', function() {
+		return this.api;
+	});
+
+	mxn.addEvents(this, [
+		'tileMapAdded',
+		'tileMapAddedToMapTypeControl',
+		'tileMapRemovedFromMapTypeControl',
+		'tileMapShown',
+		'tileMapHidden'
+	]);
+};
+
+mxn.addProxyMethods(TileMap, [
+	'addToMapTypeControl',
+	'hide',
+	'removeFromMapTypeControl',
+	'show',
+	'toProprietary'
+	]);
+	
+mxn.TileMap.prototype.applyDefaults = function(properties) {
+	return {
+		url: properties.url,
+		name: properties.name,
+		type: properties.type,
+		options: {
+			label: properties.options.label,
+			alt: (properties.options.alt || null),
+			attribution: (properties.options.attribution || null),
+			opacity: (properties.options.opacity || 1.0),
+			minZoom: (properties.options.minZoom ? Number(properties.options.minZoom) : 1),
+			maxZoom: (properties.options.maxZoom ? Number(properties.options.maxZoom) : 18),
+			subdomains: (properties.options.subdomains || null)
+		}
+	};
+};
+	
 })();

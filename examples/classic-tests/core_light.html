@@ -1,0 +1,50 @@
+﻿<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+	<meta http-equiv="content-type" content="text/html; charset=utf-8"/>
+	<title>Core Tests</title>
+
+	<meta http-equiv="X-UA-Compatible" content="IE=7; IE=EmulateIE9" />
+	<script type="text/javascript">
+
+
+	var provider;
+	(function() {
+		
+		var providerMatch = location.search.match( /provider=([^&]*)/ );
+		if (providerMatch) 
+			provider = providerMatch[1];	
+		else 
+			provider = 'openlayersv3';
+		
+		var autoRun = 'false';
+		var autorunMatch = location.search.match( /auto=([^&]*)/ );
+		if (autorunMatch) {
+			autoRun = autorunMatch[1];
+			if (autoRun !== 'true') {
+				autoRun = 'false';
+			}
+		}
+	
+		new_provider = 'cesium'
+		if (provider.substr(0, 4) ===  'cesium')
+			new_provider = 'openlayersv3';
+
+
+		document.write('<script type="text/javascript" src="../../source/mxn.js?(' + provider + ',' + new_provider + ',[autoload])"><\/script>');
+	})();
+
+	var map;
+	window.onload = function() {
+		map = new mxn.Mapstraction('map', provider);
+	};
+	//]]>
+	
+	</script>
+</head>
+<body>
+		<div id="map"></div>
+       
+</body>
+</html>
+

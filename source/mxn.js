@@ -1,94 +1,52 @@
-// Auto-load scripts
-//
-// specify which map providers to load by using
-// <script src="mxn.js?(provider1,provider2,[module1,module2])" ...
-// in your HTML
-//
-// for each provider mxn.provider.module.js and mxn.module.js will be loaded
-// module 'core' is always loaded
-//
-// NOTE: if you call without providers
-// <script src="mxn.js" ...
-// no scripts will be loaded at all and it is then up to you to load the scripts independently
-(function() {
-	var providers = null;
-	var modules = 'core';
-	var scriptBase;
-	var scripts = document.getElementsByTagName('script');
+/*
+ * MXN (Mapstraction) -- one JavaScript API over many web map providers.
+ * Core namespace, provider registration, invoker/events and the provider loader.
+ *
+ * Loading (pick one):
+ *
+ *   1) Legacy, synchronous (kept for old pages):
+ *        <script src="source/mxn.js?(leaflet,googlev3,[autoload,geocoder])"></script>
+ *      Providers may be old ids (googlev3, leafletv1, openlayersv3 ...) or new ids with an optional
+ *      version: leaflet@1.9.4, maplibre@6.22.0. 'autoload' also writes the provider's own SDK tags.
+ *
+ *   2) Modern, asynchronous (needed for ES-module SDKs such as MapLibre 6 / ArcGIS 5):
+ *        <script src="source/mxn.js"></script>
+ *        mxn.load('maplibre', { modules: ['commands', 'data'] }).then(function () {
+ *            var map = new mxn.Mapstraction('map', 'maplibre');
+ *        });
+ *
+ * The provider catalogue (versions, status, licences, offline rights, keys) lives in mxn.libs.js.
+ */
+(function () {
 
-	// Determine which scripts we need to load	
-	for (var i = 0; i < scripts.length; i++) {
-		var match = scripts[i].src.replace(/%20/g , '').match(/^(.*?)mxn\.js(\?\(\[?(.*?)\]?\))?$/);
-		if (match !== null) {
-			scriptBase = match[1];
-			if (match[3]) {
-				var settings = match[3].split(',[');
-				providers = settings[0].replace(']' , '');
-				if (settings[1]) {
-					modules += ',' + settings[1];
-				}
-			}
-			break;
-	   }
-	}
-	
-	if (providers === null || providers == 'none') {
-		return; // Bail out if no auto-load has been found
-	}
-	providers = providers.replace(/ /g, '').split(',');
-	modules = modules.replace(/ /g, '').split(',');
+'use strict';
 
-	// Actually load the scripts
-	var scriptTagStart = '<script type="text/javascript" src="' + scriptBase + 'mxn.';
-	var scriptTagEnd = '.js"></script>';
-	var scriptsAry = [];
-	for (i = 0; i < modules.length; i++) {
-		scriptsAry.push(scriptTagStart + modules[i] + scriptTagEnd);
-		for (var j = 0; j < providers.length; j++) {
-			scriptsAry.push(scriptTagStart + providers[j] + '.' + modules[i] + scriptTagEnd);
-		}
-	}
-	document.write(scriptsAry.join(''));
-})();
-
-(function(){
-
-// holds all our implementing functions
+// holds all our implementing functions, keyed by api id
 var apis = {};
 
-// Our special private methods
 /**
  * Calls the API specific implementation of a particular method.
- * Deferrable: If the API implmentation includes a deferable hash such as { getCenter: true, setCenter: true},
- * then the methods calls mentioned with in it will be queued until runDeferred is called.
- *   
+ * Deferrable: If the API implementation includes a deferrable hash such as { getCenter: true, setCenter: true},
+ * then the methods calls mentioned within it will be queued until runDeferred is called.
  * @private
  */
-var invoke = function(sApiId, sObjName, sFnName, oScope, args){
-	if(!hasImplementation(sApiId, sObjName, sFnName)) {
-		throw 'Method ' + sFnName + ' of object ' + sObjName + ' is not supported by API ' + sApiId + '. Are you missing a script tag?';
+var invoke = function (sApiId, sObjName, sFnName, oScope, args) {
+	if (!hasImplementation(sApiId, sObjName, sFnName)) {
+		throw new Error('Method ' + sFnName + ' of object ' + sObjName + ' is not supported by API ' + sApiId + '. Are you missing a script tag?');
 	}
-	if(typeof(apis[sApiId][sObjName].deferrable) != 'undefined' && apis[sApiId][sObjName].deferrable[sFnName] === true) {
-		mxn.deferUntilLoaded.call(oScope, function() {return apis[sApiId][sObjName][sFnName].apply(oScope, args);} );
-	} 
+	var impl = apis[sApiId][sObjName];
+	if (typeof impl.deferrable !== 'undefined' && impl.deferrable[sFnName] === true) {
+		mxn.deferUntilLoaded.call(oScope, function () {
+			return impl[sFnName].apply(oScope, args);
+		});
+	}
 	else {
-		return apis[sApiId][sObjName][sFnName].apply(oScope, args);
-	} 
+		return impl[sFnName].apply(oScope, args);
+	}
 };
-	
-/**
- * Determines whether the specified API provides an implementation for the 
- * specified object and function name.
- * @private
- */
-var hasImplementation = function(sApiId, sObjName, sFnName){
-	if(typeof(apis[sApiId]) == 'undefined') {
-		throw 'API ' + sApiId + ' not loaded. Are you missing a script tag?';
-	}
-	if(typeof(apis[sApiId][sObjName]) == 'undefined') {
-		throw 'Object definition ' + sObjName + ' in API ' + sApiId + ' not loaded. Are you missing a script tag?'; 
-	}
-	return typeof(apis[sApiId][sObjName][sFnName]) == 'function';
+
+var hasImplementation = function (sApiId, sObjName, sFnName) {
+	return !!(apis[sApiId] && apis[sApiId][sObjName] && typeof apis[sApiId][sObjName][sFnName] === 'function');
 };
 
 /**
@@ -96,53 +54,80 @@ var hasImplementation = function(sApiId, sObjName, sFnName){
  * @namespace
  */
 var mxn = window.mxn = /** @lends mxn */ {
-	
+
 	/**
 	 * Registers a set of provider specific implementation functions.
-	 * @function
 	 * @param {String} sApiId The API ID to register implementing functions for.
 	 * @param {Object} oApiImpl An object containing the API implementation.
 	 */
-	register: function(sApiId, oApiImpl){
-		if(!apis.hasOwnProperty(sApiId)){
+	register: function (sApiId, oApiImpl) {
+		if (!apis.hasOwnProperty(sApiId)) {
 			apis[sApiId] = {};
 		}
 		mxn.util.merge(apis[sApiId], oApiImpl);
-	},		
-	
+	},
+
 	/**
-	 * Adds a list of named proxy methods to the prototype of a 
-	 * specified constructor function.
-	 * @function
-	 * @param {Function} func Constructor function to add methods to
-	 * @param {Array} aryMethods Array of method names to create
-	 * @param {Boolean} bWithApiArg Optional. Whether the proxy methods will use an API argument
+	 * Registers an api id that reuses another implementation (e.g. 'onemap' runs on the Leaflet
+	 * implementation, 'mapbox' on the MapLibre one), optionally overriding some functions.
+	 * Implementations added to the base later (extra modules) are picked up too.
+	 * @param {String} sApiId New api id
+	 * @param {String} sBaseId Implementation to reuse
+	 * @param {Object} [oOverrides] Functions/values to override, same shape as for register()
 	 */
-	addProxyMethods: function(func, aryMethods, bWithApiArg){
-		for(var i = 0; i < aryMethods.length; i++) {
-			var sMethodName = aryMethods[i];
-			if(bWithApiArg){
-				func.prototype[sMethodName] = new Function('return this.invoker.go(\'' + sMethodName + '\', arguments, { overrideApi: true } );');
-			}
-			else {
-				func.prototype[sMethodName] = new Function('return this.invoker.go(\'' + sMethodName + '\', arguments);');
+	extend: function (sApiId, sBaseId, oOverrides) {
+		if (sApiId === sBaseId) {
+			if (oOverrides) { mxn.register(sApiId, oOverrides); }
+			return;
+		}
+		if (!apis[sBaseId]) {
+			throw new Error('mxn.extend: base implementation "' + sBaseId + '" is not loaded');
+		}
+		var target = apis[sApiId] = apis[sApiId] || {};
+		var base = apis[sBaseId];
+		for (var obj in base) {
+			if (base.hasOwnProperty(obj)) {
+				target[obj] = target[obj] || {};
+				for (var fn in base[obj]) {
+					if (base[obj].hasOwnProperty(fn) && !target[obj].hasOwnProperty(fn)) {
+						target[obj][fn] = base[obj][fn];
+					}
+				}
 			}
 		}
+		target.__base = sBaseId;
+		if (oOverrides) { mxn.util.merge(target, oOverrides); }
 	},
-	
-	checkLoad: function(funcDetails){
-		if(this.loaded[this.api] === false) {
+
+	/**
+	 * Adds a list of named proxy methods to the prototype of a specified constructor function.
+	 * @private
+	 */
+	addProxyMethods: function (func, aryMethods, bWithApiArg) {
+		var make = function (sMethodName) {
+			return bWithApiArg ?
+				function () { return this.invoker.go(sMethodName, arguments, { overrideApi: true }); } :
+				function () { return this.invoker.go(sMethodName, arguments); };
+		};
+		for (var i = 0; i < aryMethods.length; i++) {
+			func.prototype[aryMethods[i]] = make(aryMethods[i]);
+		}
+	},
+
+	/** @private */
+	checkLoad: function (funcDetails) {
+		if (this.loaded[this.api] === false) {
 			var scope = this;
-			this.onload[this.api].push( function() { funcDetails.callee.apply(scope, funcDetails); } );
+			this.onload[this.api].push(function () { funcDetails.callee.apply(scope, funcDetails); });
 			return true;
 		}
 		return false;
 	},
-	
-	deferUntilLoaded: function(fnCall) {
-		if(this.loaded[this.api] === false) {
-			var scope = this;
-			this.onload[this.api].push( fnCall );
+
+	/** @private */
+	deferUntilLoaded: function (fnCall) {
+		if (this.loaded[this.api] === false) {
+			this.onload[this.api].push(fnCall);
 		} else {
 			fnCall.call(this);
 		}
@@ -150,149 +135,141 @@ var mxn = window.mxn = /** @lends mxn */ {
 
 	/**
 	 * Bulk add some named events to an object.
-	 * @function
-	 * @param {Object} oEvtSrc The event source object.
-	 * @param {String[]} aEvtNames Event names to add.
+	 * @private
 	 */
-	addEvents: function(oEvtSrc, aEvtNames){
-		for(var i = 0; i < aEvtNames.length; i++){
+	addEvents: function (oEvtSrc, aEvtNames) {
+		for (var i = 0; i < aEvtNames.length; i++) {
 			var sEvtName = aEvtNames[i];
-			if(sEvtName in oEvtSrc){
-				throw 'Event or method ' + sEvtName + ' already declared.';
+			if (sEvtName in oEvtSrc) {
+				throw new Error('Event or method ' + sEvtName + ' already declared.');
 			}
 			oEvtSrc[sEvtName] = new mxn.Event(sEvtName, oEvtSrc);
 		}
+	},
+
+	getEvents: function (oEvtSrc) {
+		var events = {};
+		for (var i in oEvtSrc) {
+			if (oEvtSrc[i] instanceof mxn.Event) { events[i] = oEvtSrc[i]; }
+		}
+		return events;
+	},
+
+	/**
+	 * Lists the api ids that have an implementation registered (i.e. loaded).
+	 */
+	getRegistered: function () {
+		return Object.keys(apis);
+	},
+
+	/**
+	 * Lists the method names an api implements for one object ('Mapstraction', 'Marker', ...);
+	 * used by the capability matrix of the test page.
+	 */
+	getImplementedMethods: function (sApiId, sObjName) {
+		var impl = apis[sApiId] && apis[sApiId][sObjName || 'Mapstraction'];
+		if (!impl) { return []; }
+		return Object.keys(impl).filter(function (k) { return typeof impl[k] === 'function'; });
 	}
-	
 };
 
 /**
- * Instantiates a new Event 
+ * Instantiates a new Event
  * @constructor
- * @param {String} sEvtName The name of the event.
- * @param {Object} oEvtSource The source object of the event.
+ * @private
  */
-mxn.Event = function(sEvtName, oEvtSource){
+mxn.Event = function (sEvtName, oEvtSource) {
 	var handlers = [];
-	if(!sEvtName){
-		throw 'Event name must be provided';
+	if (!sEvtName) {
+		throw new Error('Event name must be provided');
 	}
-	/**
-	 * Add a handler to the Event.
-	 * @param {Function} fn The handler function.
-	 * @param {Object} ctx The context of the handler function.
-	 */
-	this.addHandler = function(fn, ctx){
-		handlers.push({context: ctx, handler: fn});
+	this.addHandler = function (fn, ctx) {
+		handlers.push({ context: ctx, handler: fn });
 	};
-	/**
-	 * Remove a handler from the Event.
-	 * @param {Function} fn The handler function.
-	 * @param {Object} ctx The context of the handler function.
-	 */
-	this.removeHandler = function(fn, ctx){
-		for(var i = 0; i < handlers.length; i++){
-			if(handlers[i].handler == fn && handlers[i].context == ctx){
+	this.removeHandler = function (fn, ctx) {
+		for (var i = handlers.length - 1; i >= 0; i--) {
+			if (handlers[i].handler === fn && handlers[i].context === ctx) {
 				handlers.splice(i, 1);
 			}
 		}
 	};
-	/**
-	 * Remove all handlers from the Event.
-	 */
-	this.removeAllHandlers = function(){
+	this.removeAllHandlers = function () {
 		handlers = [];
 	};
-	/**
-	 * Fires the Event.
-	 * @param {Object} oEvtArgs Event arguments object to be passed to the handlers.
-	 */
-	this.fire = function(oEvtArgs){
+	this.fire = function (oEvtArgs) {
 		var args = [sEvtName, oEvtSource, oEvtArgs];
-		for(var i = 0; i < handlers.length; i++){
-			handlers[i].handler.apply(handlers[i].context, args);
+		var list = handlers.slice();
+		for (var i = 0; i < list.length; i++) {
+			list[i].handler.apply(list[i].context, args);
+		}
+		if (mxn.onEvent) { // global tap, used by the test page event log
+			try { mxn.onEvent(sEvtName, oEvtSource, oEvtArgs); } catch (e) { /* ignore */ }
 		}
 	};
 };
 
 /**
- * Creates a new Invoker, a class which helps with on-the-fly 
- * invocation of the correct API methods.
+ * Creates a new Invoker, a class which helps with on-the-fly invocation of the correct API methods.
  * @constructor
- * @param {Object} aobj The core object whose methods will make cals to go()
- * @param {String} asClassName The name of the Mapstraction class to be invoked, normally the same name as aobj's constructor function
- * @param {Function} afnApiIdGetter The function on object aobj which will return the active API ID
+ * @private
  */
-mxn.Invoker = function(aobj, asClassName, afnApiIdGetter){
+mxn.Invoker = function (aobj, asClassName, afnApiIdGetter) {
 	var obj = aobj;
 	var sClassName = asClassName;
 	var fnApiIdGetter = afnApiIdGetter;
-	var defOpts = { 
-		overrideApi: false, // {Boolean} API ID is overridden by value in first argument
-		context: null, // {Object} Local vars can be passed from the body of the method to the API method within this object
-		fallback: null // {Function} If an API implementation doesn't exist this function is run instead
+	var defOpts = {
+		overrideApi: false,
+		context: null,
+		fallback: null
 	};
-	
-	/**
-	 * Invoke the API implementation of a specific method.
-	 * @param {String} sMethodName The method name to invoke
-	 * @param {Array} args Arguments to pass on
-	 * @param {Object} oOptions Optional. Extra options for invocation
-	 * @param {Boolean} oOptions.overrideApi When true the first argument is used as the API ID.
-	 * @param {Object} oOptions.context A context object for passing extra information on to the provider implementation.
-	 * @param {Function} oOptions.fallback A fallback function to run if the provider implementation is missing.
-	 */
-	this.go = function(sMethodName, args, oOptions){
-		
-		// make sure args is an array
-		args = typeof(args) != 'undefined' ? Array.prototype.slice.apply(args) : [];
-		
-		if(typeof(oOptions) == 'undefined'){
+
+	this.go = function (sMethodName, args, oOptions) {
+		args = typeof args !== 'undefined' ? Array.prototype.slice.apply(args) : [];
+		if (typeof oOptions === 'undefined') {
 			oOptions = defOpts;
 		}
-						
 		var sApiId;
-		if(oOptions.overrideApi){
+		if (oOptions.overrideApi) {
 			sApiId = args.shift();
 		}
 		else {
 			sApiId = fnApiIdGetter.apply(obj);
 		}
-		
-		if(typeof(sApiId) != 'string'){
-			throw 'API ID not available.';
+		if (typeof sApiId !== 'string') {
+			throw new Error('API ID not available.');
 		}
-		
-		if(typeof(oOptions.context) != 'undefined' && oOptions.context !== null){
+		if (typeof oOptions.context !== 'undefined' && oOptions.context !== null) {
 			args.push(oOptions.context);
 		}
-		
-		if(typeof(oOptions.fallback) == 'function' && !hasImplementation(sApiId, sClassName, sMethodName)){
-			// we've got no implementation but have got a fallback function
+		if (typeof oOptions.fallback === 'function' && !hasImplementation(sApiId, sClassName, sMethodName)) {
 			return oOptions.fallback.apply(obj, args);
 		}
-		else {				
-			return invoke(sApiId, sClassName, sMethodName, obj, args);
-		}
-		
+		return invoke(sApiId, sClassName, sMethodName, obj, args);
 	};
-	
+
+	/** true when the active api implements sMethodName for this class */
+	this.has = function (sMethodName) {
+		return hasImplementation(fnApiIdGetter.apply(obj), sClassName, sMethodName);
+	};
 };
 
 /**
  * @namespace
  */
 mxn.util = {
-			
+
+	hasImplementation: function (sApiId, sObjName, sFnName) {
+		return hasImplementation(sApiId, sObjName, sFnName);
+	},
+
 	/**
 	 * Merges properties of one object into another recursively.
-	 * @param {Object} oRecv The object receiveing properties
-	 * @param {Object} oGive The object donating properties
 	 */
-	merge: function(oRecv, oGive){
-		for (var sPropName in oGive){
+	merge: function (oRecv, oGive) {
+		for (var sPropName in oGive) {
 			if (oGive.hasOwnProperty(sPropName)) {
-				if(!oRecv.hasOwnProperty(sPropName) || typeof(oRecv[sPropName]) !== 'object' || typeof(oGive[sPropName]) !== 'object'){
+				if (!oRecv.hasOwnProperty(sPropName) || typeof oRecv[sPropName] !== 'object' || typeof oGive[sPropName] !== 'object' ||
+					oRecv[sPropName] === null || oGive[sPropName] === null || Array.isArray(oGive[sPropName])) {
 					oRecv[sPropName] = oGive[sPropName];
 				}
 				else {
@@ -300,20 +277,20 @@ mxn.util = {
 				}
 			}
 		}
+		return oRecv;
 	},
-	
+
 	/**
 	 * $m, the dollar function, elegantising getElementById()
-	 * @return An HTML element or array of HTML elements
 	 */
-	$m: function() {
+	$m: function () {
 		var elements = [];
 		for (var i = 0; i < arguments.length; i++) {
 			var element = arguments[i];
-			if (typeof(element) == 'string') {
+			if (typeof element === 'string') {
 				element = document.getElementById(element);
 			}
-			if (arguments.length == 1) {
+			if (arguments.length === 1) {
 				return element;
 			}
 			elements.push(element);
@@ -322,246 +299,721 @@ mxn.util = {
 	},
 
 	/**
-	 * loadScript is a JSON data fetcher
-	 * @param {String} src URL to JSON file
-	 * @param {Function} callback Callback function
+	 * Loads a classic script. Returns a Promise; the optional callback is still supported.
 	 */
-	loadScript: function(src, callback) {
-		var script = document.createElement('script');
-		script.type = 'text/javascript';
-		script.src = src;
-		if (callback) {
-			if(script.addEventListener){
-				script.addEventListener('load', callback, true);
+	loadScript: function (src, callback, attrs) {
+		return new Promise(function (resolve, reject) {
+			var script = document.createElement('script');
+			script.src = src;
+			script.async = false;
+			if (attrs) { for (var a in attrs) { if (attrs.hasOwnProperty(a)) { script.setAttribute(a, attrs[a]); } } }
+			script.onload = function () { if (callback) { callback(); } resolve(); };
+			script.onerror = function () { reject(new Error('Could not load script ' + src)); };
+			document.head.appendChild(script);
+		});
+	},
+
+	/**
+	 * Loads an ES module and (optionally) exposes it as a global, so that a provider written against a
+	 * global namespace (maplibregl, maptilersdk ...) also works with module-only builds.
+	 */
+	loadModule: function (src, globalName) {
+		var url = new URL(src, document.baseURI).href;
+		// dynamic import() goes through Function so that old parsers don't choke on the syntax
+		var dynImport = new Function('u', 'return import(u);');
+		return dynImport(url).then(function (m) {
+			if (globalName) {
+				var keys = Object.keys(m);
+				var value = (m['default'] && keys.length <= 2) ? m['default'] : m;
+				if (m['default'] && typeof m['default'] === 'object') {
+					value = mxn.util.merge(mxn.util.merge({}, m['default']), m);
+				}
+				window[globalName] = value;
 			}
-			else if(script.attachEvent){
-				var done = false;
-				script.attachEvent("onreadystatechange",function(){
-					if ( !done && document.readyState === "complete" ) {
-						done = true;
-						callback();
-					}
-				});
-			}			
-		}
-		var h = document.getElementsByTagName('head')[0];
-		h.appendChild( script );
-		return;
+			return m;
+		});
 	},
 
 	/**
-	 *
-	 * @param {Object} point
-	 * @param {Object} level
+	 * Load a stylesheet. Returns a Promise.
 	 */
-	convertLatLonXY_Yahoo: function(point, level) { //Mercator
-		var size = 1 << (26 - level);
-		var pixel_per_degree = size / 360.0;
-		var pixel_per_radian = size / (2 * Math.PI);
-		var origin = new YCoordPoint(size / 2 , size / 2);
-		var answer = new YCoordPoint();
-		answer.x = Math.floor(origin.x + point.lon * pixel_per_degree);
-		var sin = Math.sin(point.lat * Math.PI / 180.0);
-		answer.y = Math.floor(origin.y + 0.5 * Math.log((1 + sin) / (1 - sin)) * -pixel_per_radian);
-		return answer;
+	loadStyle: function (href) {
+		return new Promise(function (resolve) {
+			var link = document.createElement('link');
+			link.rel = 'stylesheet';
+			link.href = href;
+			link.onload = function () { resolve(); };
+			link.onerror = function () { resolve(); }; // a missing stylesheet should not stop the map
+			document.head.appendChild(link);
+		});
 	},
 
-	/**
-	 * Load a stylesheet from a remote file.
-	 * @param {String} href URL to the CSS file
-	 */
-	loadStyle: function(href) {
-		var link = document.createElement('link');
-		link.type = 'text/css';
-		link.rel = 'stylesheet';
-		link.href = href;
-		document.getElementsByTagName('head')[0].appendChild(link);
-		return;
-	},
-
-	/**
-	 * getStyle provides cross-browser access to css
-	 * @param {Object} el HTML Element
-	 * @param {String} prop Style property name
-	 */
-	getStyle: function(el, prop) {
+	getStyle: function (el, prop) {
 		var y;
 		if (el.currentStyle) {
 			y = el.currentStyle[prop];
 		}
 		else if (window.getComputedStyle) {
-			y = window.getComputedStyle( el, '').getPropertyValue(prop);
+			y = window.getComputedStyle(el, '').getPropertyValue(prop);
 		}
 		return y;
 	},
 
-	/**
-	 * Convert longitude to metres
-	 * http://www.uwgb.edu/dutchs/UsefulData/UTMFormulas.HTM
-	 * "A degree of longitude at the equator is 111.2km... For other latitudes,
-	 * multiply by cos(lat)"
-	 * assumes the earth is a sphere but good enough for our purposes
-	 * @param {Float} lon
-	 * @param {Float} lat
-	 */
-	lonToMetres: function(lon, lat) {
+	/** Convert longitude to metres (spherical earth approximation). */
+	lonToMetres: function (lon, lat) {
 		return lon * (111200 * Math.cos(lat * (Math.PI / 180)));
 	},
 
-	/**
-	 * Convert metres to longitude
-	 * @param {Object} m
-	 * @param {Object} lat
-	 */
-	metresToLon: function(m, lat) {
+	/** Convert metres to longitude. */
+	metresToLon: function (m, lat) {
 		return m / (111200 * Math.cos(lat * (Math.PI / 180)));
 	},
 
-	/**
-	 * Convert kilometres to miles
-	 * @param {Float} km
-	 * @returns {Float} miles
-	 */
-	KMToMiles: function(km) {
+	KMToMiles: function (km) {
 		return km / 1.609344;
 	},
 
-	/**
-	 * Convert miles to kilometres
-	 * @param {Float} miles
-	 * @returns {Float} km
-	 */
-	milesToKM: function(miles) {
+	milesToKM: function (miles) {
 		return miles * 1.609344;
 	},
 
-	// stuff to convert google zoom levels to/from degrees
-	// assumes zoom 0 = 256 pixels = 360 degrees
-	//		 zoom 1 = 256 pixels = 180 degrees
-	// etc.
+	/**
+	 * Converts a distance to metres. unit: m, meters, km, kilometers, mi, miles, ft, feet, yd, yards, nm, nautical miles.
+	 */
+	toMetres: function (value, unit) {
+		var u = String(unit || 'm').toLowerCase().replace(/\s+/g, '');
+		var f = {
+			m: 1, meter: 1, meters: 1, metre: 1, metres: 1,
+			km: 1000, kilometer: 1000, kilometers: 1000, kilometre: 1000, kilometres: 1000,
+			mi: 1609.344, mile: 1609.344, miles: 1609.344,
+			ft: 0.3048, foot: 0.3048, feet: 0.3048,
+			yd: 0.9144, yard: 0.9144, yards: 0.9144,
+			nm: 1852, nauticalmile: 1852, nauticalmiles: 1852
+		}[u];
+		if (!f) { throw new Error('Unknown distance unit: ' + unit); }
+		return Number(value) * f;
+	},
 
 	/**
-	 *
-	 * @param {Object} pixels
-	 * @param {Object} zoom
+	 * Destination point given a start, a bearing (degrees from north) and a distance in metres (great circle).
+	 * Returns {lat, lon}.
 	 */
-	getDegreesFromGoogleZoomLevel: function(pixels, zoom) {
+	destination: function (lat, lon, bearingDeg, metres) {
+		var R = 6371008.8, d = metres / R, b = bearingDeg * Math.PI / 180;
+		var p1 = lat * Math.PI / 180, l1 = lon * Math.PI / 180;
+		var p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(b));
+		var l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+		return { lat: p2 * 180 / Math.PI, lon: ((l2 * 180 / Math.PI + 540) % 360) - 180 };
+	},
+
+	/** Web Mercator (EPSG:3857) metres to lat/lon. */
+	mercatorToLatLon: function (x, y) {
+		var R = 6378137;
+		return {
+			lat: (2 * Math.atan(Math.exp(y / R)) - Math.PI / 2) * 180 / Math.PI,
+			lon: x / R * 180 / Math.PI
+		};
+	},
+
+	/** lat/lon to Web Mercator (EPSG:3857) metres. */
+	latLonToMercator: function (lat, lon) {
+		var R = 6378137;
+		return {
+			x: lon * Math.PI / 180 * R,
+			y: Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) * R
+		};
+	},
+
+	getDegreesFromGoogleZoomLevel: function (pixels, zoom) {
 		return (360 * pixels) / (Math.pow(2, zoom + 8));
 	},
 
-	/**
-	 *
-	 * @param {Object} pixels
-	 * @param {Object} degrees
-	 */
-	getGoogleZoomLevelFromDegrees: function(pixels, degrees) {
+	getGoogleZoomLevelFromDegrees: function (pixels, degrees) {
 		return mxn.util.logN((360 * pixels) / degrees, 2) - 8;
 	},
 
-	/**
-	 *
-	 * @param {Object} number
-	 * @param {Object} base
-	 */
-	logN: function(number, base) {
+	logN: function (number, base) {
 		return Math.log(number) / Math.log(base);
 	},
-			
+
 	/**
 	 * Returns array of loaded provider apis
-	 * @returns {Array} providers
 	 */
-	getAvailableProviders : function () {
-		var providers = [];
-		for (var propertyName in apis){
-			if (apis.hasOwnProperty(propertyName)) {
-				providers.push(propertyName);
-			}
-		}
-		return providers;
+	getAvailableProviders: function () {
+		return Object.keys(apis);
 	},
-	
-	/**
-	 * Formats a string, inserting values of subsequent parameters at specified 
-	 * locations. e.g. stringFormat('{0} {1}', 'hello', 'world');
-	 */
-	stringFormat: function(strIn){
-		var replaceRegEx = /\{\d+\}/g;
-		var args = Array.prototype.slice.apply(arguments);
-		args.shift();
-		return strIn.replace(replaceRegEx, function(strVal){
-			var num = strVal.slice(1, -1);
-			return args[num];
+
+	stringFormat: function (strIn) {
+		var args = Array.prototype.slice.call(arguments, 1);
+		return strIn.replace(/\{\d+\}/g, function (strVal) {
+			return args[strVal.slice(1, -1)];
 		});
 	},
-	
-	/**
-	 * Traverses an object graph using a series of map functions provided as arguments 
-	 * 2 to n. Map functions are only called if the working object is not undefined/null.
-	 * For usage see mxn.google.geocoder.js.
-	 */
-	traverse: function(start) {
-		var args = Array.prototype.slice.apply(arguments);
-		args.shift();
+
+	traverse: function (start) {
+		var args = Array.prototype.slice.call(arguments, 1);
 		var working = start;
-		while(typeof(working) != 'undefined' && working !== null && args.length > 0){
+		while (typeof working !== 'undefined' && working !== null && args.length > 0) {
 			var op = args.shift();
 			working = op(working);
 		}
+	},
+
+	sanitizeTileURL: function (url) {
+		return url.replace(/\{S\}/g, '{s}').replace(/\{Z\}/g, '{z}').replace(/\{X\}/g, '{x}').replace(/\{Y\}/g, '{y}');
+	},
+
+	getSubdomainTileURL: function (url, subdomains) {
+		var pos = url.search('{s}');
+		if (pos !== -1 && subdomains !== null && typeof subdomains !== 'undefined') {
+			var randomElement = Math.floor(Math.random() * subdomains.length);
+			var domain = typeof subdomains === 'string' ? subdomains.substring(randomElement, randomElement + 1) : subdomains[randomElement];
+			if (typeof domain !== 'undefined') {
+				return url.replace(/\{s\}/g, domain);
+			}
+		}
+		return url;
+	},
+
+	isValidProvider: function (provider) {
+		return !!(mxn.libs && mxn.libs.resolve(provider, null, true));
+	},
+
+	/**
+	 * Translates a provider id or alias (google, leaflet, leafletv1, openlayers@10.11.0, ...) to the api id
+	 * used for registration. Unknown ids are returned unchanged so that hand-loaded implementations work.
+	 */
+	translateProvider: function (provider) {
+		provider = String(provider).toLowerCase();
+		if (apis.hasOwnProperty(provider)) {
+			return provider;
+		}
+		if (mxn.libs) {
+			var r = mxn.libs.resolve(provider, null, true);
+			if (r) { return r.apiId; }
+		}
+		return provider.split('@')[0];
+	},
+
+	/** Kept for compatibility with the 2016 implementation: returns the base api of an extended api. */
+	inheritProvider: function (provider) {
+		return (apis[provider] && apis[provider].__base) || null;
+	},
+
+	/** Escape text for safe insertion in HTML. */
+	escapeHTML: function (s) {
+		return String(s === null || typeof s === 'undefined' ? '' : s).replace(/[&<>"']/g, function (c) {
+			return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+		});
 	}
 };
 
 /**
- * Class for converting between HTML and RGB integer color formats.
- * Accepts either a HTML color string argument or three integers for R, G and B.
+ * Helper class for converting between HTML and RGB integer color formats.
  * @constructor
  */
-mxn.util.Color = function() {
-	if(arguments.length == 3) {
+mxn.util.Color = function () {
+	if (arguments.length === 3) {
 		this.red = arguments[0];
 		this.green = arguments[1];
 		this.blue = arguments[2];
 	}
-	else if(arguments.length == 1) {
+	else if (arguments.length === 1) {
 		this.setHexColor(arguments[0]);
 	}
 };
 
 mxn.util.Color.prototype.reHex = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
-/**
- * Set the color from the supplied HTML hex string.
- * @param {String} strHexColor A HTML hex color string e.g. '#00FF88'.
- */
-mxn.util.Color.prototype.setHexColor = function(strHexColor) {
-	var match = strHexColor.match(this.reHex);
-	if(match) {
-		// grab the code - strips off the preceding # if there is one
-		strHexColor = match[1];
+mxn.util.Color.prototype.setHexColor = function (hexColor) {
+	var match = hexColor.match(this.reHex);
+	if (match) {
+		hexColor = match[1];
 	}
 	else {
-		throw 'Invalid HEX color format, expected #000, 000, #000000 or 000000';
+		throw new Error('Invalid HEX color format, expected #000, 000, #000000 or 000000');
 	}
-	// if a three character hex code was provided, double up the values
-	if(strHexColor.length == 3) {
-		strHexColor = strHexColor.replace(/\w/g, function(str){return str.concat(str);});
+	if (hexColor.length === 3) {
+		hexColor = hexColor.replace(/\w/g, function (str) { return str.concat(str); });
 	}
-	this.red = parseInt(strHexColor.substr(0,2), 16);
-	this.green = parseInt(strHexColor.substr(2,2), 16);
-	this.blue = parseInt(strHexColor.substr(4,2), 16);
+	this.red = parseInt(hexColor.substr(0, 2), 16);
+	this.green = parseInt(hexColor.substr(2, 2), 16);
+	this.blue = parseInt(hexColor.substr(4, 2), 16);
 };
 
-/**
- * Retrieve the color value as an HTML hex string.
- * @returns {String} Format '#00FF88'.
- */
-mxn.util.Color.prototype.getHexColor = function() {
+mxn.util.Color.prototype.getHexColor = function () {
 	var rgb = this.blue | (this.green << 8) | (this.red << 16);
 	var hexString = rgb.toString(16).toUpperCase();
-	if(hexString.length <  6){
+	while (hexString.length < 6) {
 		hexString = '0' + hexString;
 	}
 	return '#' + hexString;
 };
-	
+
+/**
+ * Normalises any CSS colour (name, #rgb, #rrggbb, rgb(), rgba()) to {hex:'#RRGGBB', r, g, b, a}.
+ * Colour names are resolved through the browser when available.
+ */
+mxn.util.parseColor = function (color, opacity) {
+	var a = typeof opacity === 'number' ? opacity : 1;
+	if (color && typeof color === 'object' && 'r' in color) { return color; }
+	var s = String(color || '#3388ff').trim();
+	var m = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i);
+	if (!m && !/^#/.test(s) && typeof document !== 'undefined' && document.createElement) {
+		var ctx = mxn.util._colorCtx || (mxn.util._colorCtx = document.createElement('canvas').getContext('2d'));
+		if (ctx) {
+			ctx.fillStyle = '#000';
+			ctx.fillStyle = s;
+			s = ctx.fillStyle;
+			m = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i);
+		}
+	}
+	var r, g, b;
+	if (m) {
+		r = +m[1]; g = +m[2]; b = +m[3];
+		if (m[4] !== undefined && typeof opacity !== 'number') { a = +m[4]; }
+	}
+	else {
+		var c = new mxn.util.Color(s);
+		r = c.red; g = c.green; b = c.blue;
+	}
+	var hex = new mxn.util.Color(r, g, b).getHexColor();
+	return { hex: hex, r: r, g: g, b: b, a: a, rgba: 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')' };
+};
+
+mxn.Version = '4.0.0';
+mxn.Build = '2026-12-16';
+
+// ---------------------------------------------------------------------------------------------------
+// Configuration, keys and the loader
+// ---------------------------------------------------------------------------------------------------
+
+/**
+ * Global configuration.
+ *   base        folder that holds mxn.js (detected from the script tag)
+ *   sourceBase  where dist/mxn.min.js finds the legacy provider files it does not bundle (default <dist>/../source/)
+ *   vendorBase  folder with the offline copies of open-source SDKs (tools/vendor.mjs fills it)
+ *   offline     true: load SDKs from vendorBase instead of their CDN (only for providers whose licence allows it)
+ *   strictLicensing  true: refuse to mix data/services across providers where their terms forbid it (see mxn.policy)
+ *   cacheBust   append a random query to mxn's own scripts (development)
+ */
+mxn.config = {
+	base: '',
+	vendorBase: null,
+	offline: false,
+	strictLicensing: true,
+	cacheBust: false,
+	debug: false
+};
+
+(function detectBase() {
+	var tags = document.getElementsByTagName('script');
+	for (var i = tags.length - 1; i >= 0; i--) {
+		var m = (tags[i].src || '').match(/^(.*?)mxn(?:\.min)?\.js(?:\?.*)?$/);
+		if (m) {
+			mxn.config.base = m[1];
+			break;
+		}
+	}
+	if (window.mxnConfig) { mxn.util.merge(mxn.config, window.mxnConfig); }
+	if (!mxn.config.vendorBase) { mxn.config.vendorBase = mxn.config.base + '../vendor/'; }
+})();
+
+/**
+ * API keys / tokens. Never commit keys. Sources, in order:
+ *   mxn.keys.set(name, value)            this page only (memory)
+ *   window.mxnKeys = { google: '...' }   e.g. from source/mxn.keys.js (git-ignored, see mxn.keys.example.js)
+ *   saved keys                           mxn.keys.save({google: '...'}) -- stored ENCRYPTED in this browser:
+ *                                        AES-GCM 256 with a non-extractable key kept in IndexedDB; localStorage only
+ *                                        holds ciphertext. They survive reloads; mxn.keys.clear() removes them.
+ *   the 2016 globals (googlev3_key, mapbox_key, ...)
+ * Saved keys are decrypted asynchronously: mxn.load() waits for mxn.keys.ready.
+ */
+mxn.keys = (function () {
+	var values = {}, stored = {};
+	var STORE = 'mxn.keys.enc', LEGACY = 'mxn.keys', DB = 'mxn-keys';
+	var subtle = window.crypto && window.crypto.subtle;
+	var ls = function () { try { return window.localStorage; } catch (e) { return null; } };
+
+	function deviceKey() {
+		return new Promise(function (resolve, reject) {
+			if (!window.indexedDB || !subtle) { return reject(new Error('no IndexedDB / WebCrypto')); }
+			var open = indexedDB.open(DB, 1);
+			open.onupgradeneeded = function () { open.result.createObjectStore('k'); };
+			open.onerror = function () { reject(open.error); };
+			open.onsuccess = function () {
+				var db = open.result;
+				var get = db.transaction('k', 'readonly').objectStore('k').get('device');
+				get.onsuccess = function () {
+					if (get.result) { return resolve(get.result); }
+					subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']).then(function (key) {
+						var put = db.transaction('k', 'readwrite').objectStore('k').put(key, 'device');
+						put.onsuccess = function () { resolve(key); };
+						put.onerror = function () { reject(put.error); };
+					}, reject);
+				};
+				get.onerror = function () { reject(get.error); };
+			};
+		});
+	}
+	function b64(buf) { var s = ''; new Uint8Array(buf).forEach(function (c) { s += String.fromCharCode(c); }); return btoa(s); }
+	function unb64(str) { var s = atob(str), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) { a[i] = s.charCodeAt(i); } return a; }
+
+	function load() {
+		var st = ls();
+		var legacy = null;
+		try { legacy = st && JSON.parse(st.getItem(LEGACY) || 'null'); } catch (e) { legacy = null; }
+		var enc = st && st.getItem(STORE);
+		var p = !enc ? Promise.resolve({}) : deviceKey().then(function (key) {
+			var o = JSON.parse(enc);
+			return subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.iv) }, key, unb64(o.data));
+		}).then(function (plain) {
+			return plain && plain.byteLength !== undefined ? JSON.parse(new TextDecoder().decode(plain)) : plain;
+		})['catch'](function (e) {
+			if (window.console) { console.warn('mxn.keys: saved keys could not be decrypted (' + e.message + ')'); }
+			return {};
+		});
+		return p.then(function (obj) {
+			stored = obj || {};
+			if (legacy && typeof legacy === 'object') {          // 2026-12 plain-text store: migrate, then delete
+				Object.keys(legacy).forEach(function (k) { if (!stored[k]) { stored[k] = legacy[k]; } });
+				return save({}).then(function () { try { st.removeItem(LEGACY); } catch (e) { /* ignore */ } });
+			}
+		});
+	}
+
+	function save(obj) {
+		Object.keys(obj || {}).forEach(function (k) { if (obj[k]) { stored[k] = obj[k]; } else { delete stored[k]; } });
+		var st = ls();
+		if (!st) { return Promise.resolve(false); }
+		if (!Object.keys(stored).length) { st.removeItem(STORE); return Promise.resolve(true); }
+		return deviceKey().then(function (key) {
+			var iv = window.crypto.getRandomValues(new Uint8Array(12));
+			return subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, new TextEncoder().encode(JSON.stringify(stored))).then(function (data) {
+				st.setItem(STORE, JSON.stringify({ v: 1, alg: 'AES-GCM-256', iv: b64(iv), data: b64(data) }));
+				return true;
+			});
+		})['catch'](function (e) {
+			if (window.console) { console.warn('mxn.keys: this browser cannot encrypt (' + e.message + '); keys kept for this page only'); }
+			return false;
+		});
+	}
+
+	var api = {
+		get: function (name) {
+			if (!name) { return ''; }
+			if (values[name]) { return values[name]; }
+			if (window.mxnKeys && window.mxnKeys[name]) { return window.mxnKeys[name]; }
+			if (stored[name]) { return stored[name]; }
+			if (name === 'esri' && (stored.arcgis || (window.mxnKeys && window.mxnKeys.arcgis))) { return stored.arcgis || window.mxnKeys.arcgis; }
+			var legacyGlobal = window[name + '_key'] || window[name + 'v3_key'];
+			return typeof legacyGlobal === 'string' ? legacyGlobal : '';
+		},
+		/** set for this page; persist=true also saves it (encrypted) */
+		set: function (name, value, persist) {
+			values[name] = value;
+			if (persist) { var o = {}; o[name] = value; return save(o); }
+			return Promise.resolve(true);
+		},
+		has: function (name) { return !!api.get(name); },
+		/** saves several keys at once (encrypted); empty values delete. Returns Promise<boolean encrypted> */
+		save: save,
+		/** names of the saved keys (never their values) */
+		saved: function () { return Object.keys(stored); },
+		/** the saved value (for the Studio's key dialog, which runs in this browser) */
+		savedValue: function (name) { return stored[name] || ''; },
+		clear: function () {
+			stored = {};
+			var st = ls();
+			if (st) { st.removeItem(STORE); st.removeItem(LEGACY); }
+			try { if (window.indexedDB) { indexedDB.deleteDatabase(DB); } } catch (e) { /* ignore */ }
+			return Promise.resolve(true);
+		},
+		encrypted: !!(subtle && window.indexedDB)
+	};
+	api.ready = load();
+	return api;
+})();
+
+/**
+ * Error thrown for providers that are discontinued, need a key, or are blocked by licensing rules.
+ */
+mxn.ProviderError = function (message, code, details) {
+	var e = new Error(message);
+	e.name = 'mxn.ProviderError';
+	e.code = code;
+	e.details = details || null;
+	return e;
+};
+
+var loadedAssets = {};   // url -> Promise
+var loadedImpl = {};     // impl-file url -> Promise
+
+function assetUrl(asset, provider, version) {
+	var url = typeof asset === 'string' ? asset : asset.url;
+	if (mxn.config.offline && provider.offline === 'bundle') {
+		var local = mxn.libs.vendorPath(url);
+		if (local) {
+			url = mxn.config.vendorBase + local;
+		}
+	}
+	return url.replace(/\{key\}/g, encodeURIComponent(mxn.keys.get(provider.key && provider.key.name)))
+		.replace(/\{lang\}/g, (navigator.language || 'en-US'))
+		.replace(/\{version\}/g, version);
+}
+
+function loadAsset(asset, provider, version) {
+	var url = assetUrl(asset, provider, version);
+	var type = (typeof asset === 'object' && asset.type) || (/\.css(\?|$)/.test(url) ? 'css' : 'script');
+	if (loadedAssets[url]) { return loadedAssets[url]; }
+	var p;
+	if (type === 'css') {
+		p = mxn.util.loadStyle(url);
+	}
+	else if (type === 'module') {
+		p = mxn.util.loadModule(url, asset.global);
+	}
+	else if (type === 'callback') {
+		// SDKs that announce readiness through a callback query parameter (Google Maps, Bing ...)
+		p = new Promise(function (resolve, reject) {
+			var cb = '__mxn_cb_' + Math.random().toString(36).slice(2);
+			window[cb] = function () { resolve(); try { delete window[cb]; } catch (e) { window[cb] = undefined; } };
+			mxn.util.loadScript(url.replace('{callback}', cb))['catch'](reject);
+		});
+	}
+	else {
+		p = mxn.util.loadScript(url, null, asset.attrs);
+	}
+	loadedAssets[url] = p;
+	return p;
+}
+
+/** where implementation files live: next to mxn.js, or -- for dist/mxn.min.js -- in ../source/ (legacy providers only) */
+function implBase() {
+	return window.__mxnBundled ? (mxn.config.sourceBase || mxn.config.base + '../source/') : mxn.config.base;
+}
+
+function loadImplFile(path) {
+	var url = implBase() + path + (mxn.config.cacheBust ? '?v=' + Date.now() : '');
+	if (!loadedImpl[url]) {
+		loadedImpl[url] = mxn.util.loadScript(url);
+	}
+	return loadedImpl[url];
+}
+
+/**
+ * Loads one or more providers (SDK + mxn implementation + modules). Returns a Promise resolving to an
+ * array of resolved provider descriptors ({apiId, provider, version, impl ...}).
+ *
+ *   mxn.load('leaflet')                                  latest version
+ *   mxn.load('openlayers@10.11.0', {modules: ['data']})
+ *   mxn.load(['leaflet', 'maplibre'], {modules: ['commands', 'data'], offline: true})
+ *
+ * options.modules  extra mxn modules: commands, data, geocoder, interactive, directions, 3d ...
+ * options.force    try even if the provider is marked discontinued / needs a missing key
+ */
+mxn.load = function (spec, options) {
+	options = options || {};
+	if (typeof options.offline === 'boolean') { mxn.config.offline = options.offline; }
+	var specs = Array.isArray(spec) ? spec : String(spec).split(',');
+	var modules = options.modules || [];
+	var chain = Promise.resolve();
+	var results = [];
+	specs.forEach(function (s) {
+		chain = chain.then(function () {
+			return mxn.loadProvider(s.trim(), modules, options).then(function (r) { results.push(r); });
+		});
+	});
+	return chain.then(function () { return results; });
+};
+
+mxn.loadProvider = function (spec, modules, options) {
+	options = options || {};
+	if (!mxn.libs) {
+		return Promise.reject(new Error('mxn.libs.js is not loaded'));
+	}
+	return mxn.keys.ready.then(function () { return loadProviderNow(spec, modules, options); });
+};
+
+function loadProviderNow(spec, modules, options) {
+	var r = mxn.libs.resolve(spec);
+	var isModule = function (e) { return (e.js || []).some(function (a) { return a.type === 'module'; }); };
+	// browsers do not load local ES modules from file:// pages: offline on file:// uses a classic-script version
+	if (typeof location !== 'undefined' && location.protocol === 'file:' && (options.offline || mxn.config.offline) && isModule(r.entry)) {
+		var alt = Object.keys(r.provider.versions).filter(function (v) {
+			var e = r.provider.versions[v];
+			return (e.js || []).length && !isModule(e) && (e.status || r.provider.status) !== 'discontinued';
+		})[0];
+		if (alt) {
+			if (window.console) { console.info('mxn: ' + r.provider.name + ' ' + r.version + ' is an ES module, which file:// pages cannot load from disk -- using ' + alt); }
+			r = mxn.libs.resolve(r.providerId + '@' + alt);
+		}
+	}
+	var problem = mxn.libs.check(r);
+	if (problem && !options.force) {
+		return Promise.reject(problem);
+	}
+	if (options.offline && r.provider.offline !== 'bundle' && !options.force) {
+		return Promise.reject(mxn.ProviderError(r.provider.name + ' cannot run offline: ' + mxn.libs.offlineText(r.provider), 'online-only', r));
+	}
+	var version = r.version;
+	var assets = r.entry.css.concat(r.entry.js);
+	var chain = Promise.resolve();
+	// css in parallel, scripts in order (later scripts depend on earlier ones)
+	r.entry.css.forEach(function (a) { loadAsset(a, r.provider, version); });
+	r.entry.js.forEach(function (a) {
+		chain = chain.then(function () { return loadAsset(a, r.provider, version); });
+	});
+	return chain.then(function () {
+		var ready = r.entry.ready || r.provider.ready;
+		return ready ? ready(r) : null;
+	}).then(function () {
+		return mxn.loadImplementation(r, modules);
+	}).then(function () {
+		r.assets = assets.map(function (a) { return assetUrl(a, r.provider, version); });
+		return r;
+	});
+}
+
+/**
+ * Loads the mxn implementation files for a resolved provider: mxn.core.js, the provider core and
+ * each requested module (generic file mxn.<module>.js + provider file <module>/mxn.<impl>.<module>.js
+ * when the registry says it exists).
+ */
+mxn.loadImplementation = function (r, modules) {
+	var files = [];
+	var impl = r.impl;
+	modules = (modules || []).slice();
+	// the commands module draws its graphics in a data layer: load data first
+	if (modules.indexOf('commands') >= 0) {
+		['data', 'geocoder', 'directions'].forEach(function (m) { if (modules.indexOf(m) < 0) { modules.push(m); } });
+	}
+	modules.sort(function (a, b) { return (a === 'data' ? -1 : 0) - (b === 'data' ? -1 : 0); });
+	if (!mxn.Mapstraction) { files.push('mxn.core.js'); }
+	if (!mxn.BaseMapProviders) { files.push('mxn.basemap.js'); }
+	(modules || []).forEach(function (mod) {
+		var generic = mxn.libs.modules[mod];
+		if (generic && generic.file && !(generic.present && generic.present()) && files.indexOf(generic.file) < 0) { files.push(generic.file); }
+	});
+	// the implementation and the ones it inherits from (esriv5 -> esriv4 first); skipped when already registered
+	// (e.g. bundled in dist/mxn.min.js)
+	var chain = mxn.libs.implChain(impl);
+	chain.forEach(function (i) {
+		var inBundle = (mxn.libs.bundled && mxn.libs.bundled[i]) || [];   // what dist/mxn.min.js already contains
+		var own = (mxn.libs.implementations[i] && mxn.libs.implementations[i].modules) || [];
+		if (inBundle.indexOf('core') < 0) { files.push('core/mxn.' + i + '.core.js'); }
+		(modules || []).forEach(function (mod) { if (own.indexOf(mod) !== -1 && inBundle.indexOf(mod) < 0) { files.push(mxn.libs.moduleFile(mod, i)); } });
+	});
+	var loadChain = Promise.resolve();
+	files.forEach(function (f) {
+		loadChain = loadChain.then(function () { return loadImplFile(f); });
+	});
+	return loadChain.then(function () {
+		for (var k = 1; k < chain.length; k++) { mxn.extend(chain[k], chain[k - 1]); }
+		if (r.apiId !== impl) {
+			mxn.extend(r.apiId, impl, r.provider.overrides ? r.provider.overrides(r) : null);
+		}
+		mxn.libs.loaded[r.apiId] = r;
+	});
+};
+
+/**
+ * Legacy synchronous autoload: mxn.js?(provider1,provider2,[module1,module2]) -- writes script tags with
+ * document.write so the old pages keep working. Called at the end of mxn.libs.js.
+ * @private
+ */
+mxn._legacyAutoload = function (inputProviders, inputModules) {
+	var styles = [], scripts = [], core = [], seen = {};
+	var tag = function (src, type) {
+		if (seen[src]) { return; }
+		seen[src] = true;
+		if (type === 'module') {
+			scripts.push('<script type="module" src="' + src + '"><\/script>');
+		}
+		else {
+			scripts.push('<script src="' + src + '"><\/script>');
+		}
+	};
+	var autoload = inputModules.indexOf('autoload') !== -1;
+	var bust = inputModules.indexOf('cacheBust') !== -1 ? '?v=' + Math.random() : '';
+	var mods = inputModules.filter(function (m) { return m !== 'autoload' && m !== 'cacheBust' && m !== 'core'; });
+	if (!mxn.Mapstraction) { core.push(implBase() + 'mxn.core.js' + bust, implBase() + 'mxn.basemap.js' + bust); }
+	mods.forEach(function (m) {
+		var g = mxn.libs.modules[m];
+		if (!(g && g.present && g.present())) { core.push(implBase() + (g && g.file ? g.file : 'mxn.' + m + '.js') + bust); }
+	});
+	var extendCalls = [], inheritCalls = [];
+	inputProviders.forEach(function (p) {
+		var r = mxn.libs.resolve(p);
+		var problem = mxn.libs.check(r);
+		if (problem) {
+			if (window.console) { console.warn(problem.message); }
+			if (problem.code === 'discontinued') { return; }
+		}
+		if (autoload) {
+			r.entry.css.forEach(function (a) { styles.push('<link rel="stylesheet" href="' + assetUrl(a, r.provider, r.version) + '" />'); });
+			r.entry.js.forEach(function (a) {
+				var t = typeof a === 'object' && a.type;
+				if (t === 'module' || t === 'callback') {
+					if (window.console) { console.warn('mxn: ' + r.apiId + ' needs the asynchronous loader (mxn.load) -- ' + t + ' scripts cannot be document.written'); }
+				}
+				tag(assetUrl(a, r.provider, r.version), t);
+			});
+		}
+		var chain = mxn.libs.implChain(r.impl);
+		chain.forEach(function (i, k) {
+			var own = (mxn.libs.implementations[i] && mxn.libs.implementations[i].modules) || [];
+			var inBundle = (mxn.libs.bundled && mxn.libs.bundled[i]) || [];
+			if (inBundle.indexOf('core') < 0) { core.push(implBase() + 'core/mxn.' + i + '.core.js' + bust); }
+			mods.forEach(function (m) { if (own.indexOf(m) !== -1 && inBundle.indexOf(m) < 0) { core.push(implBase() + mxn.libs.moduleFile(m, i) + bust); } });
+			if (k > 0) { inheritCalls.push([i, chain[k - 1]]); }
+		});
+		if (r.apiId !== r.impl) { extendCalls.push([r.apiId, r.impl, p]); }
+		mxn.libs.loaded[r.apiId] = r;
+	});
+	core.forEach(function (src) { tag(src); });
+	var html = styles.join('') + scripts.join('');
+	if (inheritCalls.length || extendCalls.length) {
+		html += '<script>' + inheritCalls.map(function (c) { return 'mxn.extend(' + JSON.stringify(c[0]) + ',' + JSON.stringify(c[1]) + ');'; }).join('') + extendCalls.map(function (c) {
+			return 'mxn.extend(' + JSON.stringify(c[0]) + ',' + JSON.stringify(c[1]) + ',mxn.libs.resolve(' + JSON.stringify(c[2]) + ').provider.overrides?mxn.libs.resolve(' + JSON.stringify(c[2]) + ').provider.overrides(mxn.libs.resolve(' + JSON.stringify(c[2]) + ')):null);';
+		}).join('') + '<\/script>';
+	}
+	document.write(html);
+};
+
+// Parse our own script tag for the legacy syntax and, if used, make sure mxn.libs.js is loaded first.
+(function () {
+	var tags = document.getElementsByTagName('script');
+	var providers = null, modules = 'core';
+	for (var i = tags.length - 1; i >= 0; i--) {
+		var src = (tags[i].src || '').replace(/%5B/gi, '[').replace(/%5D/gi, ']').replace(/%20/g, '');
+		var match = src.match(/^(.*?)mxn(?:\.min)?\.js(\?\(\[?(.*?)\]?\))?(.*)$/);
+		if (match !== null) {
+			if (match[3]) {
+				var settings = match[3].split(',[');
+				providers = settings[0].replace(']', '');
+				if (settings[1]) { modules += ',' + settings[1]; }
+			}
+			break;
+		}
+	}
+	if (providers === null || providers === 'none' || providers === '') {
+		mxn._autoloadRequest = null;
+	}
+	else {
+		mxn._autoloadRequest = {
+			providers: providers.replace(/ /g, '').split(','),
+			modules: modules.replace(/ /g, '').split(',')
+		};
+	}
+	if (!mxn.libs && document.readyState === 'loading' && !window.__mxnBundled) {
+		// The registry is a separate file (also used by the tools and the test page). Bundled builds (dist/mxn.js)
+		// already contain it, so this only happens with source/ files.
+		document.write('<script src="' + mxn.config.base + 'mxn.libs.js"><\/script>');
+	}
+	else if (mxn.libs && mxn._autoloadRequest) {
+		mxn._legacyAutoload(mxn._autoloadRequest.providers, mxn._autoloadRequest.modules);
+	}
+})();
+
 })();

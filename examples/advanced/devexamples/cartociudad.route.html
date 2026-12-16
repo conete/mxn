@@ -1,0 +1,165 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <title>Integración del nomenclator de Cartociudad en mapstraction</title>
+    <script src="http://openlayers.org/api/OpenLayers.js"></script>
+    
+    <script type="text/javascript" src="../javascript/mxn.js"></script>
+    <script type="text/javascript" src="../javascript/cartociudad/cartociudad.js"></script>
+    <script type="text/javascript" src="../javascript/mxn.geocode.js"></script>
+    <script type="text/javascript" src="../javascript/mxn.router.js"></script>
+    <script type="text/javascript" src="../javascript/mxn.core.js"></script>
+    <script type="text/javascript" src="../javascript/openlayers/mxn.openlayers.core.js"></script>
+    <script type="text/javascript" src="../javascript/openlayers/mxn.openlayers.interactive.impl.js"></script>
+    <script type="text/javascript" src="../javascript/cartociudad/mxn.cartociudad.core.js"></script>
+    <script type="text/javascript" src="../javascript/cartociudad/mxn.cartociudad.route.js"></script>
+    <script type="text/javascript" src="../javascript/cartociudad/mxn.cartociudad.geocode.js"></script>
+<!--    <script type="text/javascript" src="http://mvn.idelab.uva.es/idelabmapstraction/downloads/idelabmapstraction.js"></script>-->
+
+  </head>
+
+  <body>
+    <h1>Cartociudad con geocoder</h1>
+    <div id="mapstraction" style="width:700px; height:450px; margin:auto;"></div>
+    <table>
+			<thead>
+				<tr>
+					<th></th>
+					<th scope="col">Dirección Origen</th>
+					<th scope="col">Dirección Destino</th>
+					<th scope="col">Dirección Destino 2</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr>
+					<th scope="row">Provincia</th>
+					<td>Madrid</td>
+					<td>Madrid</td>
+					<td>Madrid</td>
+				</tr>
+				<tr>
+					<th scope="row">Municipio</th>
+					<td>Madrid</td>
+					<td>Madrid</td>
+					<td>Madrid</td>
+				</tr>
+				<tr>
+					<th scope="row">Vía</th>
+					<td>Plaza España</td>
+					<td>Calle Gran Vía</td>
+					<td>Calle Alcalá</td>
+				</tr>
+				<tr>
+					<th scope="row">Portal</th>
+					<td>1</td>
+					<td>14</td>
+					<td>229</td>
+				</tr>
+			</tbody>
+		</table>
+		<p><a href="#" style="padding:3px 5px; border:1px solid #aaa; background:#ccc; color:#000; font: 12px Arial, sans-serif; text-decoration:none;" onclick="user_submit(); return false;">Trazar ruta</a></p>
+ 
+    <script type="text/javascript">
+    var mapstraction = new mxn.Mapstraction('mapstraction','openlayers');
+
+
+    function route_return(waypoints, parametrosRuta){
+    	//mapstraction.showRoute(parametrosRuta);
+        var points = []
+        for (var i in parametrosRuta.points){
+          points.push(new mxn.LatLonPoint(parametrosRuta.points[i].y,parametrosRuta.points[i].x))
+        }
+        mapstraction.addPolyline(new mxn.Polyline(points));
+    	
+    	for(var i=0;i<waypoints.length;i++) {
+            var geocode_marker = new mxn.Marker(waypoints[i].point);
+
+            var dir = 	waypoints[i].streetType + " " +
+    					waypoints[i].street + " " + 
+    					waypoints[i].portal + "<br />" + 
+    					waypoints[i].locality + ", " +
+    					waypoints[i].region;
+            
+    		if( i == waypoints.length-1)
+    			dir = dir + "<br />Distancia: " + parametrosRuta.distance + " m.";
+    		
+    		geocode_marker.setLabel("Waypoint " + i);
+            geocode_marker.setInfoBubble(dir);
+
+            // display marker 
+            mapstraction.addMarker(geocode_marker);
+
+            // open the marker
+            geocode_marker.openBubble();
+    		
+    		
+        }	
+        mapstraction.autoCenterAndZoom();
+    }
+    function parseError(direccion){
+      switch (direccion.error){
+        case 1: 
+          alert("Debe introducir un valor para el municipio o para el código postal")
+        break;
+        case 2: 
+          alert("Debe introducir un valor para el portal")
+        break;
+        case 3: 
+          alert("Error de WFS de municipio para el municipio: "+direccion.locality+"\nEl municipio indicado no se encuentra en la base de datos")
+        break;
+        case 4: 
+          alert("Error de WFS de CP para el CP: "+direccion.CP+"\nEl CP indicado no se encuentra en la base de datos")
+        break;
+        case 5: 
+          alert("Error de WFS de vial para el vial: "+direccion.streetType+" "+direccion.street+"\nEl vial indicado no se encuentra en la base de datos")
+        break;
+        case 6: 
+          alert("Error de WFS de portal para el nº de portal: "+direccion.portal+"\nEl portal indicado no se encuentra en la base de datos")
+        break;
+        default:
+        alert("No se ha podido localizar su petición")
+        break;
+        
+      }
+
+    }
+    // initialise the map with your choice of API
+    var router = new mxn.MapstractionRouter('cartociudad', route_return, parseError);
+
+    function user_submit() {
+      var dirOrigen = new Object();
+  	dirOrigen.country = 'España';
+  	dirOrigen.region = 'Madrid';
+      dirOrigen.locality = 'Madrid';
+  	dirOrigen.street = 'España';
+  	dirOrigen.streetType = 'PLAZA'; 
+  	dirOrigen.portal = '1';
+  	
+  	var dirDestino = new Object();
+  	dirDestino.country = 'España';
+  	dirDestino.region = 'Madrid';
+      dirDestino.locality = 'Madrid';
+  	dirDestino.street = 'Gran Vía';
+  	dirDestino.streetType = 'CALLE'; 
+  	dirDestino.portal = '14';
+
+  	var dirDespues = new Object();
+  	dirDespues.country = 'España';
+  	dirDespues.region = 'Madrid';
+      dirDespues.locality = 'Madrid';
+  	dirDespues.street = 'Alcalá';
+  	dirDespues.streetType = 'CALLE'; 
+  	dirDespues.portal = '229';
+  	
+  	var waypoints = new Array();
+  	waypoints.push(dirOrigen);
+  	waypoints.push(dirDestino);            
+  	waypoints.push(dirDespues);
+  	
+  	router.route(waypoints);
+  }
+    </script>
+
+      </body>
+    </html>

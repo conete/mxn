@@ -1,0 +1,92 @@
+/*
+ * mxn data layers on Leaflet (1.x / 2.x): one L.GeoJSON layer per mxn.DataLayer.
+ * Points use SVG DivIcons (circle, square, triangle, star ...), labels are permanent tooltips.
+ * Esri Leaflet (when loaded) draws ArcGIS feature/map services natively -- the 'esrileaflet' provider.
+ */
+(function () {
+
+function ensureCss() {
+	if (document.getElementById('mxn-leaflet-data-css')) { return; }
+	var st = document.createElement('style');
+	st.id = 'mxn-leaflet-data-css';
+	st.textContent = '.mxn-sym{background:none;border:0}.mxn-label{background:transparent;border:0;box-shadow:none;font-weight:600;padding:0}' +
+		'.mxn-label:before{display:none}';
+	document.head.appendChild(st);
+}
+
+mxn.register('leafletv1', {
+Mapstraction: {
+
+	dataDraw: function (layer) {
+		ensureCss();
+		var map = this.maps[this.api];
+		if (layer.handle) { map.removeLayer(layer.handle); }
+		var style = function (f) {
+			var s = layer.styleFor(f);
+			return { color: s.color, weight: s.width, opacity: s.opacity * layer.opacity, fillColor: s.fillColor,
+				fillOpacity: s.fillOpacity * layer.opacity, dashArray: s.dash || null };
+		};
+		var g = mxn.leafletCompat.geoJSON({ type: 'FeatureCollection', features: layer.visibleFeatures() }, {
+			style: style,
+			pointToLayer: function (f, ll) {
+				var s = layer.styleFor(f), size = s.size || 12;
+				var icon = new L.DivIcon({ className: 'mxn-sym', html: mxn.symbols.svg(s.symbol || 'circle', s.selected ? s.color : s.fillColor, size, s.selected ? '#003b46' : '#ffffff'),
+					iconSize: [size, size], iconAnchor: s.symbol === 'pin' ? [size * 0.31, size] : [size / 2, size / 2] });
+				return new L.Marker(ll, { icon: icon, opacity: layer.opacity });
+			},
+			onEachFeature: function (f, l) {
+				var popup = layer.popupFor(f);
+				if (popup) { l.bindPopup(popup); }
+				var label = layer.labelFor(f);
+				if (label && l.bindTooltip) {
+					var lb = layer.label;
+					l.bindTooltip('<span style="font-size:' + (lb.size || 12) + 'px;color:' + (lb.color || '#1f2937') + ';text-shadow:0 0 3px ' + (lb.halo || '#fff') + ',0 0 3px ' + (lb.halo || '#fff') + '">' + mxn.util.escapeHTML(label) + '</span>',
+						{ permanent: true, direction: f.geometry.type === 'Point' ? 'top' : 'center', className: 'mxn-label', offset: [0, f.geometry.type === 'Point' ? -6 : 0] });
+				}
+				l.on('click', function (e) { layer._clicked(f, new mxn.LatLonPoint(e.latlng.lat, e.latlng.lng)); });
+			}
+		});
+		if (layer.visible && layer.inZoomRange()) { g.addTo(map); }
+		return g;
+	},
+
+	dataVisible: function (layer, on) {
+		var map = this.maps[this.api];
+		var h = layer.handle || (layer.tileMap && layer.tileMap.prop_tilemap);
+		if (!h) { return; }
+		if (on && !map.hasLayer(h)) { map.addLayer(h); }
+		if (!on && map.hasLayer(h)) { map.removeLayer(h); }
+	},
+
+	dataOpacity: function (layer, op) {
+		if (layer.native && layer.handle && layer.handle.setOpacity) { layer.handle.setOpacity(op); return; }
+		layer.redraw();
+	},
+
+	dataRemove: function (layer) {
+		if (layer.handle) { this.maps[this.api].removeLayer(layer.handle); }
+		layer.handle = null;
+	},
+
+	/** server-rendered sources Leaflet can draw itself: WMS, and ArcGIS services through Esri Leaflet */
+	dataNative: function (layer) {
+		var o = layer.options, map = this.maps[this.api];
+		if (layer.type === 'wms') {
+			var WMS = mxn.leafletCompat.wms();
+			var h = new WMS(o.url, { layers: o.layers || o.layer || '', format: o.format || 'image/png', transparent: true, opacity: layer.opacity, attribution: o.attribution || '' });
+			h.addTo(map);
+			return h;
+		}
+		if (layer.type === 'mapservice' && typeof L.esri !== 'undefined') {
+			// server-rendered ArcGIS map service through Esri Leaflet (feature services load as GeoJSON via the REST API)
+			var d = L.esri.dynamicMapLayer({ url: o.url, opacity: layer.opacity });
+			d.addTo(map);
+			return d;
+		}
+		return undefined;
+	}
+	// no dataHeatmap: Leaflet needs a plugin for heat maps, mxn uses its generic density grid
+}
+});
+
+})();
