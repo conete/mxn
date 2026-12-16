@@ -748,6 +748,7 @@ mxn.ProviderError = function (message, code, details) {
 
 var loadedAssets = {};   // url -> Promise
 var loadedImpl = {};     // impl-file url -> Promise
+var hiddenAmd = null, amdHolds = 0;
 
 function assetUrl(asset, provider, version) {
 	var url = typeof asset === 'string' ? asset : asset.url;
@@ -786,7 +787,12 @@ function loadAsset(asset, provider, version) {
 		});
 	}
 	else {
-		p = mxn.util.loadScript(url, null, asset.attrs);
+		// UMD SDKs (Leaflet, OpenLayers, d3 ...) register with an AMD loader when one is present (ArcGIS 4 installs one)
+		// instead of creating their global: hide define.amd while they run
+		var amd = typeof window.define === 'function' && window.define.amd;
+		if (amd) { hiddenAmd = hiddenAmd || amd; amdHolds += 1; window.define.amd = undefined; }
+		var restore = function () { if (amd && --amdHolds === 0 && typeof window.define === 'function') { window.define.amd = hiddenAmd; hiddenAmd = null; } };
+		p = mxn.util.loadScript(url, null, asset.attrs).then(function (v) { restore(); return v; }, function (e) { restore(); throw e; });
 	}
 	loadedAssets[url] = loadedAssets[id] = p;
 	return p;
