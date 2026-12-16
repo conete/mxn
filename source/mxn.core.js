@@ -237,7 +237,7 @@ var Mapstraction = mxn.Mapstraction = function(element, api, properties) {
 	 * @property {Object}
 	 */
 	this.options = {
-		enableScrollWheelZoom: false,
+		enableScrollWheelZoom: true,   // mxn 4: on by default like every current map SDK (was false in mxn 2/3)
 		enableDragging: true,
 		enableDoubleClickZoom: true
 	};
@@ -759,7 +759,9 @@ Mapstraction.prototype.setOptions = function(oOpts){
  * @param vVal Option value
  */
 Mapstraction.prototype.setOption = function(sOptName, vVal){
-	this.setOptions({sOptName: vVal});
+	var opts = {};
+	opts[sOptName] = vVal;   // (was {sOptName: vVal}, which set a key literally named "sOptName")
+	this.setOptions(opts);
 };
 
 /**
@@ -784,23 +786,10 @@ Mapstraction.prototype.dragging = function(on) {
 * @function
 */
 Mapstraction.prototype.applyOptions = function () {
-	if(this.options.enableScrollWheelZoom) {
-		this.enableScrollWheelZoom();
-	} else {
-		this.disableScrollWheelZoom();
-	}
-
-	if(this.options.enableDragging) {
-		this.enableDragging();
-	} else {
-		this.disableDragging();
-	}
-
-	if (this.options.enableDoubleClickZoom) {
-		this.enableDoubleClickZoom();
-	} else {
-		this.disableDoubleClickZoom();
-	}
+	// providerHook: implementations that cannot switch a behaviour (many 2010-2016 ones) are skipped instead of throwing
+	this.providerHook(this.options.enableScrollWheelZoom ? 'enableScrollWheelZoom' : 'disableScrollWheelZoom', []);
+	this.providerHook(this.options.enableDragging ? 'enableDragging' : 'disableDragging', []);
+	this.providerHook(this.options.enableDoubleClickZoom ? 'enableDoubleClickZoom' : 'disableDoubleClickZoom', []);
 };
 
 

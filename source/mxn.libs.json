@@ -219,6 +219,35 @@
     "geocoder"
    ],
    "support": "legacy"
+  },
+  "tileview": {
+   "label": "Shared code for the small tile engines (not a map on its own)",
+   "modules": [],
+   "support": "base"
+  },
+  "modestmaps": {
+   "label": "Modest Maps 3",
+   "inherit": "tileview",
+   "modules": [],
+   "support": "legacy"
+  },
+  "polymaps": {
+   "label": "Polymaps 2.5",
+   "inherit": "tileview",
+   "modules": [],
+   "support": "legacy"
+  },
+  "openseadragon": {
+   "label": "OpenSeadragon 6 (web map tiles as a deep-zoom image)",
+   "inherit": "tileview",
+   "modules": [],
+   "support": "legacy"
+  },
+  "d3-tile": {
+   "label": "d3 7 + d3-tile 1.0",
+   "inherit": "tileview",
+   "modules": [],
+   "support": "legacy"
   }
  },
  "providers": {
@@ -468,7 +497,11 @@
    "status": "active",
    "implStatus": "experimental",
    "offline": "bundle",
-   "data": [],
+   "data": [
+    "geojson",
+    "csv",
+    "overpass"
+   ],
    "latest": "6.1.1",
    "versions": {
     "6.1.1": {
@@ -492,7 +525,11 @@
    "status": "legacy",
    "implStatus": "experimental",
    "offline": "bundle",
-   "data": [],
+   "data": [
+    "geojson",
+    "csv",
+    "overpass"
+   ],
    "statusNote": "d3-tile 1.0 is stable but no longer developed.",
    "latest": "1.0.0",
    "ids": {
@@ -523,7 +560,11 @@
    "status": "legacy",
    "implStatus": "experimental",
    "offline": "bundle",
-   "data": [],
+   "data": [
+    "geojson",
+    "csv",
+    "overpass"
+   ],
    "statusNote": "Unmaintained since ~2014; still loads.",
    "latest": "3.3.5",
    "versions": {
@@ -548,7 +589,11 @@
    "status": "legacy",
    "implStatus": "experimental",
    "offline": "bundle",
-   "data": [],
+   "data": [
+    "geojson",
+    "csv",
+    "overpass"
+   ],
    "statusNote": "Unmaintained since 2011; the library still loads from cdnjs.",
    "latest": "2.5.1",
    "versions": {
@@ -1623,6 +1668,50 @@
    "ids": {
     "stamen": "1"
    },
+   "versions": {
+    "1": {
+     "impl": "leafletv1",
+     "css": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+      }
+     ],
+     "js": [
+      {
+       "url": "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+      }
+     ]
+    }
+   }
+  },
+  "carto": {
+   "name": "CARTO basemaps (Voyager, Positron, Dark Matter)",
+   "vendor": "CARTO",
+   "category": "commercial",
+   "region": "global",
+   "homepage": "https://carto.com/basemaps",
+   "license": "CARTO basemap terms (free tier with a key); data (c) OpenStreetMap",
+   "status": "active",
+   "offline": "online",
+   "key": {
+    "name": "carto",
+    "label": "Basemaps API key (free)",
+    "url": "https://www.carto.com/basemaps/apikey/",
+    "required": true
+   },
+   "data": [
+    "geojson",
+    "wms",
+    "overpass",
+    "csv"
+   ],
+   "basemaps": [
+    "voyager",
+    "light",
+    "dark"
+   ],
+   "statusNote": "basemaps.cartocdn.com now needs a free API key; without one every tile says \"API KEY REQUIRED\".",
+   "latest": "1",
    "versions": {
     "1": {
      "impl": "leafletv1",

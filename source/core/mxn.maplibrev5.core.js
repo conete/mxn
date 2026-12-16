@@ -86,7 +86,7 @@ function styleFor(kind, name) {
 		demo: 'https://demotiles.maplibre.org/style.json'
 	};
 	if (free[name]) { return free[name]; }
-	if (name === 'osm') { return OSM_RASTER; }
+	if (name === 'osm' && !mxn.Basemaps.osmBlocked()) { return OSM_RASTER; }
 	return rasterStyle(name);
 }
 
@@ -188,7 +188,7 @@ Mapstraction: {
 
 		var opts = {
 			container: element,
-			style: kind === 'tomtom' ? undefined : (styleFor(kind, this.currentMap.name) || OSM_RASTER),
+			style: kind === 'tomtom' ? undefined : (styleFor(kind, this.currentMap.name) || (mxn.Basemaps.osmBlocked() ? rasterStyle('osm') : OSM_RASTER)),
 			center: center,
 			zoom: Math.max(0, zoom - ZOOM_OFFSET),
 			attributionControl: kind === 'tomtom' ? undefined : { compact: true },

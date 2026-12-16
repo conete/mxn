@@ -112,7 +112,7 @@ var providers = {
 	openseadragon: {
 		name: 'OpenSeadragon (deep-zoom images)', vendor: 'OpenSeadragon (open source)', category: 'open', region: 'global',
 		homepage: 'https://openseadragon.github.io', license: 'BSD-3-Clause',
-		status: 'active', implStatus: 'experimental', offline: 'bundle', data: [],
+		status: 'active', implStatus: 'experimental', offline: 'bundle', data: ['geojson', 'csv', 'overpass'],
 		latest: '6.1.1',
 		versions: {
 			'6.1.1': { impl: 'openseadragon', css: [], js: [npm('openseadragon', '6.1.1', 'build/openseadragon/openseadragon.min.js')] }
@@ -121,7 +121,7 @@ var providers = {
 
 	d3tile: {
 		name: 'd3-tile', vendor: 'Observable (open source)', category: 'open', region: 'global',
-		homepage: 'https://github.com/d3/d3-tile', license: 'ISC', status: 'legacy', implStatus: 'experimental', offline: 'bundle', data: [],
+		homepage: 'https://github.com/d3/d3-tile', license: 'ISC', status: 'legacy', implStatus: 'experimental', offline: 'bundle', data: ['geojson', 'csv', 'overpass'],
 		statusNote: 'd3-tile 1.0 is stable but no longer developed.',
 		latest: '1.0.0', ids: { 'd3-tile': '1.0.0' },
 		versions: { '1.0.0': { impl: 'd3-tile', css: [], js: [npm('d3', '7.9.2', 'dist/d3.min.js'), npm('d3-tile', '1.0.0', 'dist/d3-tile.min.js')] } }
@@ -129,7 +129,7 @@ var providers = {
 
 	modestmaps: {
 		name: 'Modest Maps', vendor: 'Stamen (open source)', category: 'open', region: 'global', license: 'BSD',
-		homepage: 'https://github.com/modestmaps/modestmaps-js', status: 'legacy', implStatus: 'experimental', offline: 'bundle', data: [],
+		homepage: 'https://github.com/modestmaps/modestmaps-js', status: 'legacy', implStatus: 'experimental', offline: 'bundle', data: ['geojson', 'csv', 'overpass'],
 		statusNote: 'Unmaintained since ~2014; still loads.',
 		latest: '3.3.5',
 		versions: { '3.3.5': { impl: 'modestmaps', css: [], js: [{ url: 'https://cdnjs.cloudflare.com/ajax/libs/modestmaps/3.3.5/modestmaps.min.js' }] } }
@@ -137,7 +137,7 @@ var providers = {
 
 	polymaps: {
 		name: 'Polymaps', vendor: 'SimpleGeo / Stamen (open source)', category: 'open', region: 'global', license: 'BSD',
-		homepage: 'http://polymaps.org', status: 'legacy', implStatus: 'experimental', offline: 'bundle', data: [],
+		homepage: 'http://polymaps.org', status: 'legacy', implStatus: 'experimental', offline: 'bundle', data: ['geojson', 'csv', 'overpass'],
 		statusNote: 'Unmaintained since 2011; the library still loads from cdnjs.',
 		latest: '2.5.1',
 		versions: { '2.5.1': { impl: 'polymaps', css: [], js: [{ url: 'https://cdnjs.cloudflare.com/ajax/libs/polymaps/2.5.1/polymaps.min.js' }] } }
@@ -431,6 +431,18 @@ var providers = {
 		overrides: function () { return { Mapstraction: { defaultBasemapName: function () { return 'stamen-toner'; } } }; },
 		versions: { '1': { impl: 'leafletv1', css: [npm('leaflet', '1.9.4', 'dist/leaflet.css')], js: [npm('leaflet', '1.9.4', 'dist/leaflet.js')] } }
 	},
+	carto: {
+		name: 'CARTO basemaps (Voyager, Positron, Dark Matter)', vendor: 'CARTO', category: 'commercial', region: 'global',
+		homepage: 'https://carto.com/basemaps', license: 'CARTO basemap terms (free tier with a key); data (c) OpenStreetMap',
+		status: 'active', offline: 'online',
+		key: { name: 'carto', label: 'Basemaps API key (free)', url: 'https://www.carto.com/basemaps/apikey/', required: true },
+		data: ['geojson', 'wms', 'overpass', 'csv'],
+		basemaps: ['voyager', 'light', 'dark'],
+		statusNote: 'basemaps.cartocdn.com now needs a free API key; without one every tile says "API KEY REQUIRED".',
+		latest: '1',
+		overrides: function () { return { Mapstraction: { defaultBasemapName: function () { return 'voyager'; } } }; },
+		versions: { '1': { impl: 'leafletv1', css: [npm('leaflet', '1.9.4', 'dist/leaflet.css')], js: [npm('leaflet', '1.9.4', 'dist/leaflet.js')] } }
+	},
 	mapquest: {
 		name: 'MapQuest.js', vendor: 'MapQuest (System1)', category: 'commercial', region: 'us',
 		homepage: 'https://developer.mapquest.com/documentation/mapquest-js/v1.3/', license: 'MapQuest terms',
@@ -572,7 +584,13 @@ var implementations = {
 	microsoftv7: { label: 'Bing Maps V8', modules: ['geocoder'], support: 'legacy' },
 	yandexv2: { label: 'Yandex 2.1', modules: ['geocoder'], support: 'legacy' },
 	mapboxv2: { label: 'mapbox.js', modules: [], support: 'legacy' },
-	cartociudad: { label: 'CartoCiudad', modules: ['geocoder'], support: 'legacy' }
+	cartociudad: { label: 'CartoCiudad', modules: ['geocoder'], support: 'legacy' },
+	// small tile engines without marker/vector APIs: the shared tileview file draws markers, bubbles and lines for them
+	tileview: { label: 'Shared code for the small tile engines (not a map on its own)', modules: [], support: 'base' },
+	modestmaps: { label: 'Modest Maps 3', inherit: 'tileview', modules: [], support: 'legacy' },
+	polymaps: { label: 'Polymaps 2.5', inherit: 'tileview', modules: [], support: 'legacy' },
+	openseadragon: { label: 'OpenSeadragon 6 (web map tiles as a deep-zoom image)', inherit: 'tileview', modules: [], support: 'legacy' },
+	'd3-tile': { label: 'd3 7 + d3-tile 1.0', inherit: 'tileview', modules: [], support: 'legacy' }
 };
 
 /**

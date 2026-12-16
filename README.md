@@ -1,26 +1,55 @@
-# mxn — one JavaScript API for every web map
+<h1 align="center">mxn — Mapstraction 4</h1>
 
-**mxn** (Mapstraction) lets you write map code once and run it on Leaflet, OpenLayers, MapLibre, ArcGIS, Google Maps,
-Azure Maps, HERE, Apple MapKit, Cesium and 60+ other providers and versions — and switch between them with one word.
+<p align="center">
+  <b>One JavaScript API for every web map.</b><br>
+  Write your map code once and run it on Leaflet, OpenLayers, MapLibre, ArcGIS, Google Maps, Azure Maps, HERE,
+  Apple MapKit, Cesium and 30+ other providers — switch between them by changing one word.<br>
+  One file, plain browser JavaScript, no dependencies, no build step.
+</p>
 
-**Website & live Studio:** <https://mxn.surge.sh> · **Original project:** [mapstraction/mxn](https://github.com/mapstraction/mxn)
-([archived site](https://web.archive.org/web/20140115023835/http://mapstraction.com/))
+<p align="center">
+  <a href="https://mxn.surge.sh"><b>🌐 mxn.surge.sh</b></a> ·
+  <a href="https://mxn.surge.sh/studio/index.html"><b>Studio</b></a> ·
+  <a href="https://mxn.surge.sh/examples/quickstart.html"><b>Quick start</b></a> ·
+  <a href="https://mxn.surge.sh/#mapstraction"><b>The Mapstraction story</b></a> ·
+  <a href="https://github.com/mapstraction/mxn">Original Mapstraction</a>
+</p>
 
-mxn 4 revives Mapstraction (2006–2014) and its 2016–2018 extended fork for 2026:
+<p align="center">
+  <img alt="BSD 3-Clause license" src="https://img.shields.io/badge/license-BSD--3--Clause-4f46e5">
+  <img alt="version" src="https://img.shields.io/badge/version-4.0.0-06b6d4">
+  <img alt="providers" src="https://img.shields.io/badge/providers-40%20loadable-22c55e">
+  <img alt="no dependencies" src="https://img.shields.io/badge/dependencies-0-0f766e">
+</p>
 
-- **Every provider and version managed** — 67 providers, 80 versions with status (active, retiring, discontinued …),
-  licence, offline rights and API keys: `mxn.load('leaflet@2.0.0-beta.6')`, `mxn.load('esri@4.34')`.
-- **Modern engines** — Leaflet 1.9 & 2.0, OpenLayers 10, MapLibre 5 & 6 (also Mapbox GL 3, MapTiler, TomTom), ArcGIS
-  Maps SDK 4.x & 5.x, Google Maps, Azure Maps, HERE 3.x, Apple MapKit 5 & 6, CesiumJS.
-- **Data layers** — GeoJSON, WFS, ArcGIS feature services, OpenStreetMap (Overpass), CSV, WMS, XYZ, KML: query with SQL,
-  select, filter, style, label, classify, heat maps, buffers, spatial queries.
-- **Geocoding & routing** with each provider's own services, or OpenStreetMap (Nominatim / OSRM) on open maps.
-- **AI-ready commands** — 60 map commands with JSON schemas and LLM tool definitions; calls are parsed, never evaluated.
-- **Licensing-aware** — vendor services stay on the maps whose terms allow them.
-- **Offline & file://** — open-source SDKs can be bundled; every page works from disk, a web server or a CDN.
-- **Plain browser JavaScript** — one file, no npm, no bundler, no build step for users.
+---
 
-## Use it
+```js
+mxn.load('esri').then(function () {            // or 'leaflet', 'openlayers', 'maplibre', 'google', 'cesium' ...
+  var map = new mxn.Mapstraction('map', 'esri', { center: new mxn.LatLonPoint(1.2839, 103.8607), zoom: 14 });
+  map.addMarker(new mxn.Marker(map.getCenter()));
+  map.addData({ type: 'geojson', url: 'cities.geojson' }).ready.then(function (l) { l.select('pop_max > 10000000'); });
+  map.route('Marina Bay Sands', 'Changi Airport');
+});
+```
+
+Same code, any map. mxn loads the right SDK version for you, keeps markers, shapes, events, basemaps, controls, data
+layers and view state working the same on every provider, and tells you when a provider has been shut down and what
+replaced it.
+
+## Links
+
+| | |
+|---|---|
+| Website — features, providers, versions, discontinued services | https://mxn.surge.sh |
+| Studio — try every provider live, run the test suite, save API keys (encrypted) | https://mxn.surge.sh/studio/index.html |
+| Quick start — every map command as a button | https://mxn.surge.sh/examples/quickstart.html |
+| The library (latest) | https://mxn.surge.sh/dist/mxn.min.js |
+| The library (this repository) | [`dist/mxn.min.js`](dist/mxn.min.js) |
+| Classic examples (2013) and ideLab demos | https://mxn.surge.sh/examples/index.html |
+| The original Mapstraction | https://github.com/mapstraction/mxn · [mapstraction.com (archived)](https://web.archive.org/web/20140115023835/http://mapstraction.com/) |
+
+## Quick start
 
 ```html
 <div id="map" style="height:400px"></div>
@@ -39,57 +68,101 @@ mxn 4 revives Mapstraction (2006–2014) and its 2016–2018 extended fork for 2
 ```
 
 Change `'maplibre'` to `'leaflet'`, `'openlayers'`, `'esri'`, `'cesium'`, `'google'` … and nothing else changes.
-`examples/quickstart.html` is a complete page.
+Pin a version with `mxn.load('leaflet@2.0.0-beta.6')` or `mxn.load('esri@4.34')`.
+The page works opened from disk (`file://`), from any web server and from the CDN.
 
-**API keys** (Google, Azure, HERE, Apple, Mapbox …): `mxn.keys.set('google', '…')` for the page, `window.mxnKeys`
-(e.g. a git-ignored `source/mxn.keys.js`, see `source/mxn.keys.example.js`), or `mxn.keys.save({google: '…'})` —
-stored encrypted in the browser (AES-GCM with a non-extractable key).
+**Old pages keep working** — the 2012 syntax still loads:
+`<script src="source/mxn.js?(googlev3,leafletv1,[autoload])"></script>`.
 
-**Old pages** keep working: `<script src="source/mxn.js?(googlev3,leafletv1,[autoload])"></script>`.
+## What's new in mxn 4
 
-**AI agents:**
+Mapstraction's last stable release was **2.0.18**; the **3.0** branch reached release candidates in 2013 and
+development stopped in 2014. mxn 4 is the next major version: it keeps the 2.x/3.0 API and adds:
+
+| | Mapstraction 2.0 / 3.0 (2011–2013) | mxn 4 (2026) |
+|---|---|---|
+| Providers | 11–16, hard-coded | 68 in a registry, 40 loadable, 81 versions with status, end-of-life, licence, offline rights and keys |
+| Engines | Google v2/v3, Bing 6/7, OpenLayers 2, Leaflet 0.x, Yahoo, CloudMade … | Leaflet 1.9 & 2.0, OpenLayers 10, MapLibre 5 & 6, Mapbox GL 3, MapTiler, TomTom, ArcGIS 4.x & 5.x, Google, Azure Maps, HERE 3.2, Apple MapKit 5 & 6, CesiumJS, OneMap, plus the legacy ones |
+| Versions | one implementation per provider | versioned implementations `<engine>v<major>` that inherit each other (`esriv5` → `esriv4`, `leafletv2` → `leafletv1`) |
+| Loading | script tags you add yourself | `mxn.load()` fetches the SDK (classic, ES-module or callback), CSS and keys; offline bundles |
+| Data | markers, polylines, KML/GeoRSS | data layers: GeoJSON, WFS, ArcGIS feature services, OpenStreetMap (Overpass), CSV, WMS, XYZ, KML — SQL `where` queries, select, filter, style, label, classify, heat maps, buffers, spatial queries |
+| Services | geocoder per provider | geocoding, reverse geocoding and routing with each provider's own services, or Nominatim / OSRM on open maps |
+| Tools | — | 60 map commands (navigation, basemaps, controls, drawing & measuring, bookmarks, PNG/PDF export, rotation & 3D) with JSON schemas and LLM tool definitions |
+| Keys | in your page source | `mxn.keys` — saved **encrypted** (AES-GCM-256, non-extractable key) in the browser, or a git-ignored `mxn.keys.js` |
+| Licensing | — | vendor services stay on the maps whose terms allow them; mxn explains when it refuses |
+| Pages | web server needed | `file://`, any web server or a CDN; OSM tiles fall back to a Referer-free server on `file://` |
+| Defaults | scroll-wheel zoom off | scroll-wheel zoom on, like every current SDK (`{ enableScrollWheelZoom: false }` to turn it off) |
+| Also merged | — | ideLab (Universidad de Valladolid) editing, WFS and 3D; KolorMap labels; community fixes (thegecko, cincodenada, gilesc50 …) |
+| Discontinued services | silently broken | kept for reference: Google v2, Bing v6, Nokia/Ovi, Yahoo, CloudMade, Mapzen, OpenSpace, MapQuest Open … — mxn says since when and what replaced them |
+
+Full list: [the website](https://mxn.surge.sh/#new).
+
+## Providers
+
+Keyless and tested on every build: **ArcGIS 4.34 & 5.2, Leaflet 1.9 & 2.0, OpenLayers 10, MapLibre 5 & 6, CesiumJS,
+OneMap, Esri Leaflet, Protomaps**, plus Modest Maps, Polymaps, OpenSeadragon and d3-tile.
+Implemented and needing your key: Google, Azure Maps, HERE, Apple MapKit, Mapbox, MapTiler, TomTom, OS Maps, Stadia,
+CARTO, MapQuest.js, Bing (retiring 2028), Yandex, Baidu.
+Live tables with every version and every discontinued service: <https://mxn.surge.sh/#providers>.
+
+## API keys
+
+`mxn.keys.set('google', '…')` for the page, `window.mxnKeys = { google: '…' }` (for example in a git-ignored
+`source/mxn.keys.js`, see `source/mxn.keys.example.js`), or `mxn.keys.save({ google: '…' })` — saved encrypted in the
+browser with AES-GCM-256; the encryption key is a non-extractable `CryptoKey` kept in IndexedDB, `localStorage` holds
+only ciphertext. Keys are only sent to the provider they belong to. The code is `mxn.keys` in
+[`source/mxn.js`](source/mxn.js).
+
+## AI agents
 
 ```js
 var tools = mxn.commands.toolDefinitions('anthropic', map);       // only what this provider supports
 mxn.commands.execute(map, { name: 'panBy', input: { distance: 2, direction: 'north', unit: 'km' } });
-mxn.commands.execute(map, 'setBasemap("satellite")');
+mxn.commands.execute(map, 'setBasemap("satellite")');               // parsed, never evaluated
 ```
 
 ## Repository
 
 ```
-dist/mxn.min.js     the library in one file (loader, registry, core, data layers, commands, geocoding, routing and
-                    the modern engines); legacy providers load on demand from source/
+dist/mxn.min.js     the library in one file: loader, registry, core, data layers, commands, geocoding, routing and the
+                    13 modern engine implementations (349 KB, 89 KB gzip); legacy providers load from source/ on demand
 source/             the sources
-  mxn.js            namespace, invoker, events, loader, keys
-  mxn.libs.js       provider & version registry (mxn.libs.json generated)
+  mxn.js            namespace, invoker, events, loader, encrypted keys
+  mxn.libs.js       provider & version registry (mxn.libs.json is generated from it)
   mxn.core.js       Mapstraction, LatLonPoint, BoundingBox, Marker, Polyline, TileMap
   mxn.data.js       data layers, SQL where engine, geometry, licensing policy
-  mxn.commands.js   navigation, basemaps, controls, export, bookmarks, drawing, routing + command dispatcher
-  mxn.geocoder.js / mxn.directions.js / mxn.basemap.js
+  mxn.commands.js   the 60 map commands + dispatcher; mxn.geocoder.js, mxn.directions.js, mxn.basemap.js
   core/ commands/ data/ geocoder/ route/   one file per engine and module: mxn.<engine>v<major>.<module>.js
-                    (esriv3/esriv4/esriv5, leafletv0/v1/v2, openlayersv2/v3/v10, googlev2/v3, herev2/v3 ...)
-  interactive/ 3D/ label/   the 2010–2018 modules (ideLab editing & 3D, KolorMap labels)
-examples/           quickstart.html, the classic 2013 examples, ideLab demos, the old test pages; data/ (Natural Earth)
+  interactive/ 3D/ label/                  ideLab editing & 3D, KolorMap labels
+examples/           quickstart.html + tools-panel.js, the classic 2013 examples, ideLab demos, old test pages, data/
 ```
 
-Implementations are named after the SDK major version they target. A newer version that differs only a little
-*inherits* the previous one (`esriv5` → `esriv4`): the loader loads the base first and the version file holds only the
-differences.
+## The original Mapstraction
 
-## Providers
+> “Mapstraction is a library that provides a common API for various javascript mapping APIs to enable switching from
+> one to another as smoothly as possible. Developers can code their applications once, and then easily switch mapping
+> provider based on project needs, terms and conditions, and new functionality.”
+> — the Mapstraction README
 
-Live tables on <https://mxn.surge.sh/#providers> (generated from `source/mxn.libs.js`). Keyless and tested on every
-build: Leaflet 1.9 & 2.0, OpenLayers 10, MapLibre 5 & 6, ArcGIS 4.34 & 5.2, CesiumJS, OneMap, Esri Leaflet, Protomaps.
-Implemented, need your key: Google, Azure Maps, HERE, Apple MapKit, Mapbox, MapTiler, TomTom, OS Maps, Stadia,
-MapQuest.js, Bing (retiring 2028), Yandex, Baidu. Discontinued services (Google v2, Bing v6, Nokia, Yahoo, CloudMade,
-Mapzen, OpenSpace, MapQuest Open …) are kept for reference and explain what replaced them.
+Mapstraction was started in 2006 by Tom Carden, Steve Coast, Mikel Maron, Andrew Turner, Henri Bergius, Rob Moran,
+Derek Fowler and Gary Gale, and built by more than forty contributors until 2014. It was used by Nestoria, GeoPress,
+Reuters, the Los Angeles Times, GeoNames and IDELab, among others. The original repository is
+[mapstraction/mxn](https://github.com/mapstraction/mxn) and its website lives on in the
+[Internet Archive](https://web.archive.org/web/20140115023835/http://mapstraction.com/). If you used Mapstraction 2,
+your code still runs here — thank you to everyone who built it. The full story, timeline and credits are on the
+[Mapstraction page](https://mxn.surge.sh/#mapstraction).
 
-## Licence
+## Credits
 
-BSD 3-Clause (`LICENSE`). Map SDKs, tiles and services are © their owners and used under their own terms — mxn only
-loads them. Sample data: Natural Earth (public domain).
+- Mapstraction authors and contributors (2006–2014) — see above and the history of
+  [mapstraction/mxn](https://github.com/mapstraction/mxn).
+- ideLab, Universidad de Valladolid — editing, WFS, 3D objects and CartoCiudad (2010–2016).
+- Community forks: KolorMap (labels), thegecko, cincodenada, gilesc50, jpyrat and others.
+- Extended 2016–2018 and revived in 2026 by [conete](https://github.com/conete).
+- Sample data: [Natural Earth](https://www.naturalearthdata.com) (public domain). Pages use
+  [Variants Bootstrap](https://github.com/conete/Variants_Bootstrap) (MIT) for their UI.
 
-Mapstraction was created by Tom Carden, Steve Coast, Mikel Maron, Andrew Turner, Henri Bergius, Rob Moran, Derek Fowler
-and Gary Gale; extended 2016–2018 and revived in 2026 by [conete](https://github.com/conete), with code from the ideLab
-team (Universidad de Valladolid) and community forks (KolorMap, thegecko, cincodenada, gilesc50 and others).
+## License
+
+BSD 3-Clause, the licence Mapstraction has always used ([`LICENSE`](LICENSE)). Map SDKs, tiles and services are ©
+their owners and used under their own terms — mxn only loads them.

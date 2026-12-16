@@ -1,160 +1,63 @@
-mxn.register('d3-tile', {	
+/*
+ * mxn d3-tile implementation -- d3 7 + d3-tile 1.0: raster tiles drawn as SVG <image>s, pan/zoom by d3.zoom.
+ * Only the adapter is here: markers, bubbles, lines and controls come from mxn.tileview.core.js (inherited).
+ * (The 2016 file drew a US-states example from a us.json next to the page: archive/variants/mxn.d3-tile.2016-stub.core.js.)
+ */
+mxn.register('d3-tile', {
 
-	Mapstraction: {
-	
-	init: function(element, api){
-		// must use <meta name="referrer" content="no-referrer" /> in HTML
-		var self = this;
-		
-		/*if (typeof jump === 'undefined') {
-			throw new Error(api + ' map script not imported');
-		}*/
+Mapstraction: {
 
-		this.controls = {
-			pan: null,
-			zoom: null,
-			overview: null,
-			scale: null,
-			map_type: null
+	tileviewCreate: function (element, view, tile) {
+		if (typeof d3 === 'undefined' || !d3.tile || !d3.zoom) { throw new Error('d3-tile map script not imported'); }
+		var T = mxn.tileview, current = tile, wheelOn = true, dragOn = true;
+		var size = function () { return [element.clientWidth || 600, element.clientHeight || 400]; };
+		var svg = d3.select(element).append('svg').attr('width', '100%').attr('height', '100%')
+			.style('position', 'absolute').style('left', 0).style('top', 0);
+		var g = svg.append('g');
+		var tiler = d3.tile().tileSize(256).clampX(false);
+		var transform = d3.zoomIdentity, listeners = [];
+		var render = function () {
+			var s = size();
+			tiler.extent([[0, 0], s]);
+			var tiles = tiler(transform), k = tiles.scale, tr = tiles.translate;
+			g.selectAll('image').data(tiles, function (d) { return d.join(','); }).join('image')
+				.attr('href', function (d) { var w = d3.tileWrap(d); return T.url(current, w[2], w[0], w[1]); })
+				.attr('x', function (d) { return Math.round((d[0] + tr[0]) * k); })
+				.attr('y', function (d) { return Math.round((d[1] + tr[1]) * k); })
+				.attr('width', k + 0.5).attr('height', k + 0.5);
+			listeners.forEach(function (f) { f(); });
 		};
-		
-		/*
-		this.layers = {};
-		this.overlays = {};
-		*/
-		//TODO: add the proper maps
-		this.currentMapType = mxn.Mapstraction.ROAD;
-		this.defaultBaseMaps = [
-			{
-				mxnType: mxn.Mapstraction.ROAD,
-				providerType: 'mxn.BaseMapProviders.Esri',
-				nativeType: false
-			},
-			{
-				mxnType: mxn.Mapstraction.SATELLITE,
-				providerType: 'mxn.BaseMapProviders.Esri.WorldImagery',
-				nativeType: false
-			},
-			{
-				mxnType: mxn.Mapstraction.HYBRID,
-				providerType: 'mxn.BaseMapProviders.Esri.WorldTopoMap',
-				nativeType: false
-			},
-			{
-				mxnType: mxn.Mapstraction.PHYSICAL,
-				providerType: 'mxn.BaseMapProviders.Esri.WorldPhysical',
-				nativeType: false
-			}
-		];			
-		
-		//this.initBaseMaps();		
-		window.pi = Math.PI,
-		window.tau = 2 * pi;
-
-		console.log(document.getElementById(element.id).width)
-		window.width = Math.max(600, window.innerWidth),
-		window.height = Math.max(400, window.innerHeight);
-
-		// Initialize the projection to fit the world in a 1×1 square centered at the origin.
-		window.projection = d3.geoMercator().scale(1 / window.tau).translate([0, 0]);
-
-		window.path = d3.geoPath().projection(window.projection);
-
-		window.tile = d3.tile().size([window.width, window.height]);
-
-		window.zoom = d3.zoom().scaleExtent([1 << 11, 1 << 14]).on("zoom", window.zoomed);
-		//console.log(d3.select(element.id))
-		window.svg = d3.select("body").append("svg")
-			.attr("width", window.width)
-			.attr("height", window.height);
-		window.raster = window.svg.append("g");
-		window.vector = window.svg.append("path");
-		//console.log(d3.select("svg"))
-		d3.json("us.json", function(error, us) { //http://bl.ocks.org/mbostock/raw/4090846/us.json"
-		  if (error) throw error;
-
-		  window.vector.datum(topojson.mesh(us, us.objects.states));
-
-		  // Compute the projected initial center.
-		  var center = window.projection([-98.5, 39.5]);
-
-		  // Apply a zoom transform equivalent to projection.{scale,translate,center}.
-		  window.svg
-			  .call(zoom)
-			  .call(zoom.transform, d3.zoomIdentity
-				  .translate(window.width / 2, window.height / 2)
-				  .scale(1 << 12)
-				  .translate(-center[0], -center[1]));
-		});
-
-		window.zoomed = function () {
-		  var transform = d3.event.transform;
-
-		  var tiles = window.tile
-			  .scale(transform.k)
-			  .translate([transform.x, transform.y])
-			  ();
-
-		  window.projection
-			  .scale(transform.k / tau)
-			  .translate([transform.x, transform.y]);
-
-		  window.vector.attr("d", path);
-
-		  var image = window.raster
-				.attr("transform", window.stringify(tiles.scale, tiles.translate))
-				.selectAll("image")
-				.data(tiles, function(d) { return d; });
-
-		  image.exit().remove();
-
-		  image.enter().append("image")
-			  .attr("xlink:href", function(d) { return "http://" + "abc"[d[1] % 3] + ".tile.openstreetmap.org/" + d[2] + "/" + d[0] + "/" + d[1] + ".png"; })
-			  .attr("x", function(d) { return d[0] * 256; })
-			  .attr("y", function(d) { return d[1] * 256; })
-			  .attr("width", 256)
-			  .attr("height", 256);
-		}
-
-		window.stringify = function(scale, translate) {
-		  var k = scale / 256, r = scale % 1 ? Number : Math.round;
-		  return "translate(" + r(translate[0] * scale) + "," + r(translate[1] * scale) + ") scale(" + k + ")";
-		}
-
-		
-		this.maps[api] = window.svg;
-		this.layers = {};		
-		this.loaded[api] = true;
-		
-	},
-	
-	disableScrollWheelZoom: function () {
-		//this.controls.navigation.disableZoomWheel();
-	},
-
-	enableDragging: function () {
-		//this.controls.navigation.activate();
-	},
-	
-	enableDoubleClickZoom: function () {
-		//null function as this is handled by checking the options in the event handler
-	},
-
-
-},
-
-LatLonPoint: {		
-
-},
-
-Marker: {	
-},
-
-Polyline: {	
-
-},
-
-TileMap: {
+		var zoom = d3.zoom().scaleExtent([256, 256 * Math.pow(2, 19)])
+			.filter(function (event) {
+				if (event.button) { return false; }
+				if (event.type === 'wheel') { return wheelOn; }
+				return event.type === 'dblclick' || dragOn;
+			})
+			.on('zoom', function (event) { transform = event.transform; render(); });
+		svg.call(zoom);
+		var setView = function (lat, lon, z) {
+			var s = size(), k = 256 * Math.pow(2, z);
+			svg.call(zoom.transform, d3.zoomIdentity.translate(s[0] / 2 - k * (T.x(lon) - 0.5), s[1] / 2 - k * (T.y(lat) - 0.5)).scale(k));
+		};
+		var unproject = function (x, y) {
+			return { lat: T.lat((y - transform.y) / transform.k + 0.5), lon: T.lon((x - transform.x) / transform.k + 0.5) };
+		};
+		setView(view.lat, view.lon, view.zoom);
+		return {
+			map: { svg: svg.node(), zoom: zoom },
+			version: function () { return 'd3 ' + d3.version + ' + d3-tile'; },
+			getCenter: function () { var s = size(); return unproject(s[0] / 2, s[1] / 2); },
+			getZoom: function () { return Math.log(transform.k / 256) / Math.LN2; },
+			setView: setView,
+			project: function (lat, lon) { return { x: transform.x + transform.k * (T.x(lon) - 0.5), y: transform.y + transform.k * (T.y(lat) - 0.5) }; },
+			unproject: unproject,
+			onChange: function (fn) { listeners.push(fn); },
+			setTiles: function (t) { current = t; g.selectAll('image').remove(); render(); },
+			setWheel: function (on) { wheelOn = on; },
+			setDrag: function (on) { dragOn = on; },
+			resize: function () { render(); }
+		};
+	}
 }
 
 });

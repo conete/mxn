@@ -55,17 +55,18 @@ var BaseMapProviders = mxn.BaseMapProviders = {
 	},
 
 	CartoDB: {
-		url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+		url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key={key}',
 		options: {
 			label: 'CARTO Voyager',
+			keyName: 'carto',   // free key, https://www.carto.com/basemaps/apikey/ (keyless tiles carry an "API KEY REQUIRED" watermark)
 			subdomains: 'abcd',
 			maxZoom: 20,
 			attribution: OSM_ATTR + ' &copy; <a href="https://carto.com/attributions">CARTO</a>'
 		},
 		variants: {
-			Positron: { url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png', options: { label: 'CARTO Positron' } },
-			DarkMatter: { url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', options: { label: 'CARTO Dark Matter' } },
-			PositronOnlyLabels: { url: 'https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}.png', options: { label: 'CARTO labels' } }
+			Positron: { url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png?key={key}', options: { label: 'CARTO Positron' } },
+			DarkMatter: { url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png?key={key}', options: { label: 'CARTO Dark Matter' } },
+			PositronOnlyLabels: { url: 'https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}.png?key={key}', options: { label: 'CARTO labels' } }
 		}
 	},
 
@@ -216,7 +217,19 @@ mxn.Basemaps = {
 		if (url.indexOf('{s}') === -1 || !subdomains) { return [url]; }
 		var list = typeof subdomains === 'string' ? subdomains.split('') : subdomains;
 		return list.map(function (s) { return url.replace('{s}', s); });
+	},
+
+	/** true when OpenStreetMap's own tile servers will refuse this page (they require a Referer, file:// pages send none) */
+	osmBlocked: function () {
+		return typeof location !== 'undefined' && location.protocol === 'file:';
 	}
 };
+
+// tile.openstreetmap.org answers "403 Access blocked" without a Referer header, which pages opened from file:// never
+// send (https://operations.osmfoundation.org/policies/tiles/). There the default street map is OpenStreetMap France's
+// server (same data, OSM-France style, no Referer needed). Pages served over http(s), e.g. the mxn CDN, keep OSM.
+if (mxn.Basemaps.osmBlocked()) {
+	mxn.Basemaps.raster.osm = mxn.Basemaps.raster.streets = 'mxn.BaseMapProviders.OpenStreetMap.France';
+}
 
 })();

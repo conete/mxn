@@ -3,33 +3,84 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>mxn quick start</title>
-<style>
-	html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; }
-	#map { position: absolute; top: 44px; bottom: 0; left: 0; right: 0; }
-	header { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: #0f172a; color: #fff; }
-	select, button { font: inherit; }
-</style>
-<!-- the whole library (loader + provider registry + core + data layers + commands), minified -->
+<title>mxn quick start: one map API, every provider</title>
+<!-- UI kit for the header, modals and notifications: Variants Bootstrap 1.2 (MIT) -->
+<link rel="stylesheet" href="https://variantsbootstrap.com/releases/1.2.0/variants-bootstrap.min.css">
+<script src="https://variantsbootstrap.com/releases/1.2.0/variants-bootstrap.min.js"></script>
+<!-- the whole map library (loader + provider registry + core + data layers + commands), minified -->
 <script src="../dist/mxn.min.js"></script>
 <!-- from the CDN instead:  <script src="https://mxn.surge.sh/dist/mxn.min.js"></script> -->
+<script src="tools-panel.js"></script>
+<style>
+	html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; background: #0b1020; }
+	header { height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 14px; color: #e2e8f0;
+		background: linear-gradient(90deg, #0f172a, #1e1b4b 60%, #0f172a); box-shadow: 0 2px 12px rgba(0, 0, 0, .35); position: relative; z-index: 900; }
+	header .logo { font-weight: 800; letter-spacing: .02em; display: flex; align-items: center; gap: 8px; color: #fff; text-decoration: none; }
+	header .logo i { width: 26px; height: 26px; border-radius: 8px; background: conic-gradient(from 200deg, #6366f1, #06b6d4, #22c55e, #6366f1); display: inline-block; }
+	header select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid #334155; background: #111827; color: #e2e8f0; max-width: 46vw; }
+	header .ver { font-size: 12px; color: #94a3b8; }
+	header nav { margin-left: auto; display: flex; gap: 6px; }
+	header nav a { color: #cbd5e1; text-decoration: none; padding: 6px 10px; border-radius: 8px; }
+	header nav a:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+	#wrap { position: absolute; top: 52px; bottom: 0; left: 0; right: 0; }
+	#map { position: absolute; inset: 0; }
+	#msg { position: absolute; inset: 0; display: none; place-items: center; color: #e2e8f0; padding: 24px; text-align: center; }
+	.keysafe { font-size: 12.5px; color: #475569; background: #f1f5f9; border-radius: 8px; padding: 8px 10px; }
+	@media (max-width: 720px) { header nav, header .ver { display: none; } }
+</style>
 </head>
 <body>
 <header>
-	<b>mxn quick start</b>
-	<label>provider <select id="p">
-		<option>leaflet</option><option>openlayers</option><option>maplibre</option><option>arcgis</option><option>cesium</option><option>onemap</option>
-	</select></label>
-	<button id="route">Route Marina Bay → Changi</button>
+	<a class="logo" href="../index.html"><i></i>mxn</a>
+	<label>Provider <select id="p" aria-label="Map provider"></select></label>
+	<span class="ver" id="ver"></span>
+	<nav><a href="../index.html">Home</a><a href="../studio/index.html">Studio</a><a href="https://github.com/conete/mxn">GitHub</a></nav>
 </header>
-<div id="map"></div>
-<script>
-	// ?provider=openlayers (or pick above). Same code for every provider.
-	var provider = new URLSearchParams(location.search).get('provider') || 'leaflet';
-	document.getElementById('p').value = provider;
-	document.getElementById('p').onchange = function () { location.search = '?provider=' + this.value; };
+<div id="wrap"><div id="map"></div><div id="msg"></div></div>
 
-	mxn.load(provider, { modules: ['commands', 'data'] }).then(function (r) {
+<!-- shown when a provider needs an API key -->
+<div class="vb-modal" id="keyModal" data-vb-variant="slide-up">
+	<div class="vb-modal-dialog"><div class="vb-modal-content">
+		<div class="vb-modal-header"><h5 class="vb-modal-title">API key needed</h5><button type="button" class="vb-close" data-vb-dismiss="modal" aria-label="Close"></button></div>
+		<div class="vb-modal-body">
+			<p id="keyWhat"></p>
+			<p><a id="keyLink" target="_blank" rel="noopener">Get a key ↗</a></p>
+			<form id="keyForm"><span class="vb-field" data-vb-variant="outline"><input class="vb-field-input" id="keyValue" type="password" autocomplete="off" required><label class="vb-field-label" for="keyValue">API key</label></span></form>
+			<p class="keysafe">🔒 The key stays on this computer: it is saved <b>encrypted</b> (AES-GCM-256) in this browser, with the encryption key
+				locked inside the browser (IndexedDB, non-extractable), and is only ever sent to the map provider it belongs to.
+				The code: <code>mxn.keys</code> in <a href="https://github.com/conete/mxn/blob/master/source/mxn.js" target="_blank" rel="noopener">source/mxn.js</a>.</p>
+		</div>
+		<div class="vb-modal-footer"><button type="button" class="vb-btn" data-vb-fill="ghost" data-vb-dismiss="modal">Cancel</button>
+			<button type="submit" form="keyForm" class="vb-btn vb-primary">Save &amp; load</button></div>
+	</div></div>
+</div>
+
+<script>
+	// ----- 1. pick a provider: ?provider=esri (or the list above). The map code below is the same for every provider.
+	var provider = new URLSearchParams(location.search).get('provider') || 'esri';
+
+	mxn.keys.ready.then(function () {
+		// every active provider (latest version); ArcGIS first, the OpenStreetMap-tile engines (Leaflet, OpenLayers) last
+		var last = { leaflet: 2, openlayers: 3 };
+		var list = mxn.libs.list().filter(function (p) {
+			var v = mxn.libs.providers[p.id].versions[p.latest];
+			return p.status === 'active' && p.implStatus !== 'planned' && v && v.impl;
+		}).sort(function (a, b) {
+			var ra = a.id === 'esri' ? 0 : (last[a.id] || 1), rb = b.id === 'esri' ? 0 : (last[b.id] || 1);
+			return ra - rb || a.name.localeCompare(b.name);
+		});
+		var sel = document.getElementById('p');
+		sel.innerHTML = list.map(function (p) {
+			var needsKey = p.key && p.key.required && !mxn.keys.has(p.key.name);
+			return '<option value="' + p.id + '">' + mxn.util.escapeHTML(p.name + ' ' + p.latest + (needsKey ? ' — requires key' : '')) + '</option>';
+		}).join('');
+		sel.value = provider;
+		sel.onchange = function () { location.search = '?provider=' + this.value; };
+		return mxn.load(provider, { modules: ['commands', 'data', 'geocoder', 'directions'] });
+	}).then(function (r) {
+		document.getElementById('ver').textContent = r[0].provider.name + ' ' + r[0].version;
+
+		// ----- 2. the map: same calls on every provider
 		var map = window.map = new mxn.Mapstraction('map', r[0].apiId, { center: new mxn.LatLonPoint(1.29, 103.85), zoom: 12 });
 		map.addControls({ zoom: 'small', scale: true });
 
@@ -37,15 +88,31 @@
 		m.setInfoBubble('<b>Marina Bay Sands</b>');
 		map.addMarker(m);
 
-		// a data layer: same calls on every provider
+		// ----- 3. a data layer: select with SQL, label
 		var cities = map.addData({ type: 'geojson', url: 'data/world-cities.geojson', name: 'Cities', style: { color: '#e11d48', symbol: 'star', size: 14 } });
 		cities.ready.then(function () { cities.select('pop_max > 10000000'); cities.setLabel('name'); });
 
-		document.getElementById('route').onclick = function () {
-			map.route('1.2834,103.8607', '1.3644,103.9915').then(function (r) { alert(r.distanceKm + ' km, ' + r.durationMin + ' min (' + r.service + ')'); },
-				function (e) { alert(e.message); });
-		};
-	}, function (e) { document.getElementById('map').textContent = e.message; });
+		// ----- 4. every map command as buttons (tools-panel.js)
+		mxnToolsPanel(map, { container: document.getElementById('wrap') });
+	})['catch'](function (e) {
+		var p = mxn.libs.providers[provider];
+		if (e.code === 'key' && p && p.key) {
+			document.getElementById('keyWhat').textContent = p.name + ' needs ' + (p.key.label || 'an API key') + '.';
+			var link = document.getElementById('keyLink');
+			link.href = p.key.url || p.homepage || '#';
+			link.textContent = 'Get a key at ' + (p.key.url || p.homepage) + ' ↗';
+			document.getElementById('keyForm').onsubmit = function (ev) {
+				ev.preventDefault();
+				var o = {};
+				o[p.key.name] = document.getElementById('keyValue').value.trim();
+				mxn.keys.save(o).then(function () { location.reload(); });
+			};
+			VB.modal(document.getElementById('keyModal')).open();
+		}
+		var msg = document.getElementById('msg');
+		msg.style.display = 'grid';
+		msg.textContent = e.message;
+	});
 </script>
 </body>
 </html>

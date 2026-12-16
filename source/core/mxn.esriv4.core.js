@@ -40,10 +40,11 @@ function basemapFor(name) {
 		return E.Basemap.fromId ? (E.Basemap.fromId(def[0]) || def[0]) : def[0];
 	}
 	if (!def[1]) {
+		var t = mxn.Basemaps.tile('osm');   // OpenStreetMap, or CARTO Voyager on file:// (see mxn.basemap.js)
 		return new E.Basemap({
-			baseLayers: [new E.WebTileLayer({ urlTemplate: 'https://tile.openstreetmap.org/{level}/{col}/{row}.png',
-				copyright: '&copy; OpenStreetMap contributors' })],
-			title: 'OpenStreetMap', id: 'mxn-osm'
+			baseLayers: [new E.WebTileLayer({ urlTemplate: t.url.replace('{s}', '{subDomain}').replace('{z}', '{level}').replace('{x}', '{col}').replace('{y}', '{row}'),
+				subDomains: t.subdomains ? String(t.subdomains).split('') : undefined, copyright: t.attribution.replace(/<[^>]+>/g, '') })],
+			title: t.label, id: 'mxn-osm'
 		});
 	}
 	var layers = def[1].map(function (svc) { return new E.TileLayer({ url: AGOL + svc + '/MapServer' }); });
