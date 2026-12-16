@@ -9,8 +9,8 @@
 
 <p align="center">
   <a href="https://mxn.surge.sh"><b>🌐 mxn.surge.sh</b></a> ·
+  <a href="https://mxn.surge.sh/examples/quickstart.html"><b>Demo</b></a> ·
   <a href="https://mxn.surge.sh/studio/index.html"><b>Studio</b></a> ·
-  <a href="https://mxn.surge.sh/examples/quickstart.html"><b>Quick start</b></a> ·
   <a href="https://mxn.surge.sh/#mapstraction"><b>The Mapstraction story</b></a> ·
   <a href="https://github.com/mapstraction/mxn">Original Mapstraction</a>
 </p>
@@ -42,8 +42,8 @@ replaced it.
 | | |
 |---|---|
 | Website — features, providers, versions, discontinued services | https://mxn.surge.sh |
+| Demo — pick a provider, every map command as a button | https://mxn.surge.sh/examples/quickstart.html |
 | Studio — try every provider live, run the test suite, save API keys (encrypted) | https://mxn.surge.sh/studio/index.html |
-| Quick start — every map command as a button | https://mxn.surge.sh/examples/quickstart.html |
 | The library (latest) | https://mxn.surge.sh/dist/mxn.min.js |
 | The library (this repository) | [`dist/mxn.min.js`](dist/mxn.min.js) |
 | Classic examples (2013) and ideLab demos | https://mxn.surge.sh/examples/index.html |

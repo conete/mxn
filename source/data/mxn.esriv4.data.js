@@ -191,7 +191,7 @@ Mapstraction: {
 		view.whenLayerView(h).then(function (lv) {
 			if (layer.esriHighlight) { layer.esriHighlight.remove(); layer.esriHighlight = null; }
 			if (ids.length) { layer.esriHighlight = lv.highlight(ids); }
-		});
+		})['catch'](function () { /* the layer was removed before its view existed ("cancelled:layerview-create") */ });
 	},
 
 	/** server-side query; returns GeoJSON-like features with __mxnId = objectid */
