@@ -155,8 +155,15 @@ Mapstraction: {
 						}; })(this));
 				}
 				break;
-			case 'wms': h = new E.WMSLayer({ url: o.url, sublayers: o.layers ? String(o.layers).split(',').map(function (n) { return { name: n }; }) : undefined, opacity: layer.opacity,
-				imageFormat: o.format || undefined, customParameters: o.params || undefined, title: layer.name }); break;
+			case 'wms':
+				// only set what was given: an explicit undefined (e.g. imageFormat) overrides the value ArcGIS reads from the capabilities
+				var wo = { url: o.url, opacity: layer.opacity, title: layer.name };
+				if (o.layers || o.layer) { wo.sublayers = String(o.layers || o.layer).split(',').map(function (n) { return { name: n }; }); }
+				if (o.format) { wo.imageFormat = o.format; }
+				if (o.transparent === false) { wo.imageTransparency = false; }
+				if (o.params) { wo.customLayerParameters = o.params; }
+				h = new E.WMSLayer(wo);
+				break;
 			case 'kml': h = new E.KMLLayer({ url: o.url, title: layer.name }); break;
 			default: return undefined;
 		}

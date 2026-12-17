@@ -230,7 +230,7 @@ Polyline: {
 		var obj;
 		if (this.closed) {
 			style.fillColor = fill.rgba;
-			obj = new H.map.Polygon(ls, { style: style });
+			obj = new H.map.Polygon(new H.geo.Polygon(ls), { style: style });   // HERE 3.2 wants an H.geo.Polygon (3.1 also took a LineString)
 		}
 		else {
 			obj = new H.map.Polyline(ls, { style: style });

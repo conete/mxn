@@ -643,16 +643,18 @@ mxn.keys = (function () {
 			open.onerror = function () { reject(open.error); };
 			open.onsuccess = function () {
 				var db = open.result;
+				// closed after use, so clear() can delete the database without being blocked
+				var done = function (fn, v) { try { db.close(); } catch (e) { /* closed */ } fn(v); };
 				var get = db.transaction('k', 'readonly').objectStore('k').get('device');
 				get.onsuccess = function () {
-					if (get.result) { return resolve(get.result); }
+					if (get.result) { return done(resolve, get.result); }
 					subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']).then(function (key) {
 						var put = db.transaction('k', 'readwrite').objectStore('k').put(key, 'device');
-						put.onsuccess = function () { resolve(key); };
-						put.onerror = function () { reject(put.error); };
-					}, reject);
+						put.onsuccess = function () { done(resolve, key); };
+						put.onerror = function () { done(reject, put.error); };
+					}, function (e) { done(reject, e); });
 				};
-				get.onerror = function () { reject(get.error); };
+				get.onerror = function () { done(reject, get.error); };
 			};
 		});
 	}
@@ -722,12 +724,29 @@ mxn.keys = (function () {
 		saved: function () { return Object.keys(stored); },
 		/** the saved value (for the Studio's key dialog, which runs in this browser) */
 		savedValue: function (name) { return stored[name] || ''; },
-		clear: function () {
+		/** deletes one saved key from this computer (the others stay, re-encrypted) */
+		remove: function (name) {
+			delete values[name];
+			var o = {};
+			o[name] = '';
+			return save(o);
+		},
+		/**
+		 * Deletes every saved key from this computer: the encrypted store in localStorage and the encryption key in
+		 * IndexedDB. Keys given in code for this page only (set(), window.mxnKeys) are kept unless page is true.
+		 */
+		clear: function (page) {
 			stored = {};
+			if (page) { values = {}; }
 			var st = ls();
 			if (st) { st.removeItem(STORE); st.removeItem(LEGACY); }
-			try { if (window.indexedDB) { indexedDB.deleteDatabase(DB); } } catch (e) { /* ignore */ }
-			return Promise.resolve(true);
+			return new Promise(function (resolve) {
+				try {
+					if (!window.indexedDB) { resolve(true); return; }
+					var rq = indexedDB.deleteDatabase(DB);
+					rq.onsuccess = rq.onerror = rq.onblocked = function () { resolve(true); };
+				} catch (e) { resolve(true); }
+			});
 		},
 		encrypted: !!(subtle && window.indexedDB)
 	};

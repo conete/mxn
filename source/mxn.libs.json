@@ -1244,7 +1244,16 @@
      ],
      "js": [
       {
-       "url": "https://js.api.here.com/v3/3.2/mapsjs.bundle.js"
+       "url": "https://js.api.here.com/v3/3.2/mapsjs-core.js"
+      },
+      {
+       "url": "https://js.api.here.com/v3/3.2/mapsjs-service.js"
+      },
+      {
+       "url": "https://js.api.here.com/v3/3.2/mapsjs-ui.js"
+      },
+      {
+       "url": "https://js.api.here.com/v3/3.2/mapsjs-mapevents.js"
       }
      ]
     },
@@ -1312,7 +1321,7 @@
    "key": {
     "name": "apple",
     "label": "MapKit JS token (JWT)",
-    "url": "https://developer.apple.com/account/resources/authkeys/list",
+    "url": "https://developer.apple.com/documentation/mapkitjs/creating-a-maps-token",
     "required": true
    },
    "data": [

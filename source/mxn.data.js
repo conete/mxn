@@ -727,7 +727,7 @@ function loadOgcFeatures(o, map) {
 	return page(items + (qs ? '?' + qs : ''));
 }
 
-var OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+var OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 
 /** OpenStreetMap through Overpass: o.query (full Overpass QL) or o.tags ('building', 'amenity=cafe', ...) in the map extent */
 function loadOverpass(o, map) {
@@ -745,19 +745,37 @@ function loadOverpass(o, map) {
 		});
 		q = '[out:json][timeout:25];(' + tags.map(function (t) { return 'nwr' + t + '(' + bbox + ');'; }).join('') + ');out geom ' + (o.maxFeatures || 2000) + ';';
 	}
-	// the public Overpass servers are often busy: try the mirrors, then once more after a pause
+	// the public Overpass servers are often "at capacity": try each mirror with POST and GET, three rounds with a growing
+	// pause, then o.fallback (a GeoJSON snapshot url) if one is given
 	var endpoints = o.endpoint ? [o.endpoint] : (mxn.config.overpassEndpoints || OVERPASS);
-	function ask(i, round) {
-		if (i >= endpoints.length) {
-			if (round) { return Promise.reject(new Error('The OpenStreetMap Overpass servers are busy -- try again in a minute (or set mxn.config.overpassEndpoints)')); }
-			return new Promise(function (r) { setTimeout(r, 2500); }).then(function () { return ask(0, 1); });
+	var tries = [];
+	endpoints.forEach(function (e) { tries.push([e, 'POST'], [e, 'GET']); });
+	var budget = o.timeout || 25000, t0 = Date.now();   // total time for all tries, then the fallback
+	function once(t) {
+		var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+		var timer = ctl ? setTimeout(function () { ctl.abort(); }, Math.max(1000, Math.min(15000, budget - (Date.now() - t0)))) : null;
+		var req = t[1] === 'POST' ? fetch(t[0], { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl && ctl.signal }) :
+			fetch(t[0] + '?data=' + encodeURIComponent(q), { signal: ctl && ctl.signal });
+		return req.then(function (r) {
+			clearTimeout(timer);
+			if (!r.ok || !/json/.test(r.headers.get('content-type') || '')) { throw new Error('busy'); }
+			return r.json();
+		}, function (e) { clearTimeout(timer); throw e; });
+	}
+	function giveUp() {
+		if (o.fallback) {
+			if (window.console) { console.warn('mxn: the Overpass servers are busy -- using the snapshot ' + o.fallback); }
+			return fetchJSON(o.fallback).then(function (fc) { fc.snapshot = true; return fc; });
 		}
-		return fetch(endpoints[i], { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
-			.then(function (r) {
-				if (!r.ok || !/json/.test(r.headers.get('content-type') || '')) { throw new Error('busy'); }
-				return r.json();
-			})
-			.then(overpassToGeoJSON, function () { return ask(i + 1, round); });
+		return Promise.reject(new Error('The OpenStreetMap Overpass servers are busy -- try again in a minute (or give a fallback snapshot / mxn.config.overpassEndpoints)'));
+	}
+	function ask(i, round) {
+		if (Date.now() - t0 > budget) { return giveUp(); }
+		if (i >= tries.length) {
+			if (round < 2) { return new Promise(function (r) { setTimeout(r, 2000 * (round + 1)); }).then(function () { return ask(0, round + 1); }); }
+			return giveUp();
+		}
+		return once(tries[i]).then(overpassToGeoJSON, function () { return ask(i + 1, round); });
 	}
 	return ask(0, 0);
 }

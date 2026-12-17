@@ -311,7 +311,9 @@ var providers = {
 		latest: '3.2',
 		versions: {
 			'3.2': { impl: 'herev3', css: [{ url: 'https://js.api.here.com/v3/3.2/mapsjs-ui.css' }],
-				js: [{ url: 'https://js.api.here.com/v3/3.2/mapsjs.bundle.js' }] },
+				// classic scripts (mapsjs.bundle.js ends with "export default H": an ES module); these also work from file://
+				js: [{ url: 'https://js.api.here.com/v3/3.2/mapsjs-core.js' }, { url: 'https://js.api.here.com/v3/3.2/mapsjs-service.js' },
+					{ url: 'https://js.api.here.com/v3/3.2/mapsjs-ui.js' }, { url: 'https://js.api.here.com/v3/3.2/mapsjs-mapevents.js' }] },
 			'3.1': { impl: 'herev3', status: 'retiring', css: [{ url: 'https://js.api.here.com/v3/3.1/mapsjs-ui.css' }],
 				js: [{ url: 'https://js.api.here.com/v3/3.1/mapsjs-core.js' }, { url: 'https://js.api.here.com/v3/3.1/mapsjs-service.js' },
 					{ url: 'https://js.api.here.com/v3/3.1/mapsjs-ui.js' }, { url: 'https://js.api.here.com/v3/3.1/mapsjs-mapevents.js' }] }
@@ -330,7 +332,7 @@ var providers = {
 		homepage: 'https://developer.apple.com/documentation/mapkitjs', license: 'Apple Developer Program terms',
 		status: 'active', offline: 'online',
 		statusNote: 'MapKit JS 6 replaces the custom event system with DOM events; 5.80 is the last 5.x.',
-		key: { name: 'apple', label: 'MapKit JS token (JWT)', url: 'https://developer.apple.com/account/resources/authkeys/list', required: true },
+		key: { name: 'apple', label: 'MapKit JS token (JWT)', url: 'https://developer.apple.com/documentation/mapkitjs/creating-a-maps-token', required: true },
 		data: ['geojson', 'overpass', 'csv'],
 		basemaps: ['streets', 'satellite', 'hybrid', 'muted'],
 		latest: '6', ids: { mapkitv6: '6', mapkitv5: '5', applev3: '5', apple: '6' },

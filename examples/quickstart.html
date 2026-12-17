@@ -50,7 +50,8 @@
 				locked inside the browser (IndexedDB, non-extractable), and is only ever sent to the map provider it belongs to.
 				The code: <code>mxn.keys</code> in <a href="https://github.com/conete/mxn/blob/master/source/mxn.js" target="_blank" rel="noopener">source/mxn.js</a>.</p>
 		</div>
-		<div class="vb-modal-footer"><button type="button" class="vb-btn" data-vb-fill="ghost" data-vb-dismiss="modal">Cancel</button>
+		<div class="vb-modal-footer"><button type="button" class="vb-btn" data-vb-fill="outline" id="keyClear" style="margin-right:auto" title="mxn.keys.clear()">Delete all saved keys</button>
+			<button type="button" class="vb-btn" data-vb-fill="ghost" data-vb-dismiss="modal">Cancel</button>
 			<button type="submit" form="keyForm" class="vb-btn vb-primary">Save &amp; load</button></div>
 	</div></div>
 </div>
@@ -106,6 +107,9 @@
 				var o = {};
 				o[p.key.name] = document.getElementById('keyValue').value.trim();
 				mxn.keys.save(o).then(function () { location.reload(); });
+			};
+			document.getElementById('keyClear').onclick = function () {
+				mxn.keys.clear().then(function () { VB.notify({ title: 'Keys deleted', message: 'All saved API keys were removed from this computer.', type: 'success', variant: 'jelly' }); });
 			};
 			VB.modal(document.getElementById('keyModal')).open();
 		}

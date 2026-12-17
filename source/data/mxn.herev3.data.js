@@ -32,6 +32,8 @@ Mapstraction: {
 			var s = layer.styleFor(f), op = layer.opacity, label = layer.labelFor(f);
 			var style = { strokeColor: rgba(s.color, s.opacity * op), lineWidth: s.width, fillColor: rgba(s.fillColor, s.fillOpacity * op) };
 			var ls = function (coords) { var l = new H.geo.LineString(); coords.forEach(function (c) { l.pushPoint({ lat: c[1], lng: c[0] }); }); return l; };
+			// rings -> H.geo.Polygon (exterior + holes)
+			var poly = function (rings) { return new H.geo.Polygon(ls(rings[0]), rings.slice(1).map(ls)); };
 			var add = function (obj) { obj.setData(f); g.addObject(obj); };
 			var point = function (c) {
 				var size = s.size || 12, key = [s.symbol, s.selected ? s.color : s.fillColor, size].join('|');
@@ -43,8 +45,8 @@ Mapstraction: {
 				case 'MultiPoint': f.geometry.coordinates.forEach(point); break;
 				case 'LineString': add(new H.map.Polyline(ls(f.geometry.coordinates), { style: style })); break;
 				case 'MultiLineString': f.geometry.coordinates.forEach(function (c) { add(new H.map.Polyline(ls(c), { style: style })); }); break;
-				case 'Polygon': add(new H.map.Polygon(ls(f.geometry.coordinates[0]), { style: style })); break;
-				case 'MultiPolygon': f.geometry.coordinates.forEach(function (p) { add(new H.map.Polygon(ls(p[0]), { style: style })); }); break;
+				case 'Polygon': add(new H.map.Polygon(poly(f.geometry.coordinates), { style: style })); break;
+				case 'MultiPolygon': f.geometry.coordinates.forEach(function (p) { add(new H.map.Polygon(poly(p), { style: style })); }); break;
 			}
 			if (label && H.map.DomMarker) {
 				var c = mxn.geo.center(f.geometry);
