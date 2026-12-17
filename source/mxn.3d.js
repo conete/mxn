@@ -10,7 +10,10 @@
  *   map.capabilities3D()                        { view, terrain, buildings, extrude, symbols3D, tiles3d, scene, model, globe }
  *   map.addData({ type: '3dtiles', url })       OGC 3D Tiles (Cesium, ArcGIS, Tencent)
  *   map.addData({ type: 'scene', url })         OGC I3S scene layers / ArcGIS SceneServer (ArcGIS, Cesium)
- *   map.addData({ type: 'model', url, lat, lon, altitude, heading, scale })   glTF / GLB models
+ *   map.addModel({ url, lat, lon, altitude, heading, scale, size })   glTF / GLB models; on ArcGIS also
+ *                                               { webStyle: 'EsriRecreationStyle', name: 'Swing' } from Esri's 3D library
+ *   model.moveModel({ lat, lon, altitude, heading })                    move / turn it (animations)
+ *   layer.setModel({ url | webStyle + name, heading: '{field}', size })  every point of a data layer as a 3D object
  *   layer.extrude('floors', { scale: 3 })       extruded polygons, points as columns (every 3D map, data module)
  *   layer.setSymbol3D('cylinder', { height: 'mag', scale: 20000, radius: 30000 })
  *
@@ -106,6 +109,34 @@ MS.setBuildings = function (on, opts) {
 /** a glTF / GLB model: map.addModel({ url, lat, lon, altitude, heading, scale, name }) */
 MS.addModel = function (o) {
 	return this.addData(mxn.util.merge({ type: 'model' }, o || {}));
+};
+
+/**
+ * Size of a glTF / GLB model in its own units (metres): { x, y (height), z }, from the POSITION accessors' min / max that
+ * glTF requires (node transforms are ignored). Lets `size` (metres tall) and `scale` work the same on every engine.
+ */
+var gltfSizes = {};
+mxn.gltfSize = function (url) {
+	if (gltfSizes[url]) { return gltfSizes[url]; }
+	gltfSizes[url] = fetch(url).then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } return r.arrayBuffer(); }).then(function (buf) {
+		var dv = new DataView(buf), json;
+		if (dv.getUint32(0, true) === 0x46546C67) {   // 'glTF' binary: the first chunk is the JSON
+			var len = dv.getUint32(12, true);
+			json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, len)));
+		}
+		else { json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf))); }
+		var min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+		(json.meshes || []).forEach(function (m) {
+			(m.primitives || []).forEach(function (p) {
+				var a = p.attributes && json.accessors[p.attributes.POSITION];
+				if (a && a.min && a.max) { for (var i = 0; i < 3; i++) { min[i] = Math.min(min[i], a.min[i]); max[i] = Math.max(max[i], a.max[i]); } }
+			});
+		});
+		if (!isFinite(min[0])) { return { x: 1, y: 1, z: 1 }; }
+		return { x: max[0] - min[0], y: max[1] - min[1], z: max[2] - min[2] };
+	});
+	gltfSizes[url]['catch'](function () { delete gltfSizes[url]; });
+	return gltfSizes[url];
 };
 
 // ------------------------------------------------------------------------------------------------- the globe
@@ -222,6 +253,7 @@ mxn.globe3D.hooks = {
 			return copy.ready;
 		});
 	},
+	dataModelMove3D: function (layer, o) { if (layer.globeCopy) { layer.globeCopy.moveModel(o); } },
 	dataVisible3D: function (layer, on) { if (layer.globeCopy) { if (on) { layer.globeCopy.show(); } else { layer.globeCopy.hide(); } } },
 	dataOpacity3D: function (layer, op) { if (layer.globeCopy) { layer.globeCopy.setOpacity(op); } },
 	dataRemove3D: function (layer) { if (layer.globeCopy) { layer.globeCopy.remove(); layer.globeCopy = null; } },

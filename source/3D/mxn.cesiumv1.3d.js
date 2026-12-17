@@ -74,9 +74,10 @@ Mapstraction: {
 		if (layer.type === 'model') {
 			var pos = Cesium.Cartesian3.fromDegrees(o.lon, o.lat, o.altitude || 0);
 			h.entity = v.entities.add({ name: layer.name, position: pos, description: o.popup || undefined,
-				orientation: Cesium.Transforms.headingPitchRollQuaternion(pos, new Cesium.HeadingPitchRoll(rad((o.heading || 0) - 90), rad(o.pitch || 0), rad(o.roll || 0))),
-				model: { uri: o.url, scale: o.scale || 1, minimumPixelSize: o.minimumPixelSize || 48, heightReference: o.altitude ? Cesium.HeightReference.NONE : Cesium.HeightReference.CLAMP_TO_GROUND,
+				orientation: mxn.cesium3D.orient(pos, o.heading, o.pitch, o.roll),
+				model: { uri: o.url, scale: o.scale || 1, minimumPixelSize: o.minimumPixelSize || 48, heightReference: o.altitude ? Cesium.HeightReference.RELATIVE_TO_GROUND : Cesium.HeightReference.CLAMP_TO_GROUND,
 					color: o.color ? Cesium.Color.fromCssColorString(o.color) : undefined } });
+			if (o.size && mxn.gltfSize) { mxn.gltfSize(o.url).then(function (d) { h.entity.model.scale = o.size / (d.y || 1); })['catch'](function () { }); }
 			return Promise.resolve(h);
 		}
 		var p;
@@ -91,6 +92,15 @@ Mapstraction: {
 			if (o.height) { mxn.cesium3D.offset(h.tileset || h.i3s, o.height); }
 			return h;
 		});
+	},
+
+	/** moves (and turns) the model of a model layer -- animations */
+	dataModelMove3D: function (layer, o) {
+		var e = layer.handle && layer.handle.entity;
+		if (!e) { return; }
+		var pos = Cesium.Cartesian3.fromDegrees(o.lon, o.lat, o.altitude || 0);
+		e.position = pos;
+		e.orientation = mxn.cesium3D.orient(pos, o.heading, o.pitch, o.roll);
 	},
 
 	dataVisible3D: function (layer, on) { var p = primitiveOf(layer.handle); if (p) { p.show = on; } },
@@ -116,6 +126,14 @@ Mapstraction: {
 
 /** helpers shared with the Cesium data module */
 mxn.cesium3D = {
+	/**
+	 * orientation of a glTF model at `pos` for a heading in degrees clockwise from north. Cesium turns models so that
+	 * their +X axis follows the heading; glTF models face +Z, hence the quarter turn -- the same heading points a model
+	 * the same way on ArcGIS, MapLibre and Google.
+	 */
+	orient: function (pos, heading, pitch, roll) {
+		return Cesium.Transforms.headingPitchRollQuaternion(pos, new Cesium.HeadingPitchRoll(Cesium.Math.toRadians((heading || 0) - 90), Cesium.Math.toRadians(pitch || 0), Cesium.Math.toRadians(roll || 0)));
+	},
 	/** lifts / lowers a tileset by `metres` (tilesets whose height does not match the terrain) */
 	offset: function (tileset, metres) {
 		if (!tileset || !tileset.boundingSphere) { return; }

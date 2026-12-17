@@ -80,7 +80,14 @@ function draw3D(ms, layer) {
 			add(new Line({ path: path(coords), altitudeMode: absolute ? 'ABSOLUTE' : 'CLAMP_TO_GROUND', strokeColor: rgba(s.color, s.opacity * op), strokeWidth: s.width }),
 				f, coords[Math.floor(coords.length / 2)]);
 		};
+		var mdl = layer.modelFor(f);
 		var point = function (c) {
+			if (mdl && mdl.url && L.Model3DElement) {
+				add(new (L.Model3DInteractiveElement || L.Model3DElement)({ src: mdl.url, position: { lat: c[1], lng: c[0], altitude: mdl.altitude || 0 },
+					orientation: { heading: mdl.heading || 0, tilt: 0, roll: 0 }, scale: mdl.scale || 1,
+					altitudeMode: mdl.altitude ? 'RELATIVE_TO_GROUND' : 'CLAMP_TO_GROUND' }), f, c);
+				return;
+			}
 			if (z && z.height > 0) { polygon([mxn.geo.circle(c[1], c[0], z.radius || 30, 24)]); return; }
 			var m = new Marker({ position: { lat: c[1], lng: c[0], altitude: absolute ? c[2] || 0 : 0 }, altitudeMode: absolute ? 'ABSOLUTE' : 'CLAMP_TO_GROUND',
 				label: layer.labelFor(f) || undefined });
@@ -197,6 +204,12 @@ Mapstraction: {
 			layer.handle = { model: m };
 			return layer.handle;
 		});
+	},
+	dataModelMove3D: function (layer, o) {
+		var m = layer.handle && layer.handle.model;
+		if (!m) { return; }
+		m.position = { lat: o.lat, lng: o.lon, altitude: o.altitude || 0 };
+		m.orientation = { heading: o.heading || 0, tilt: o.pitch || 0, roll: o.roll || 0 };
 	},
 	dataVisible3D: function (layer, on) { var h = layer.handle; if (h && h.model) { h.model.style.display = on ? '' : 'none'; } },
 	dataRemove3D: function (layer) { var h = layer.handle; if (h && h.model) { h.model.remove(); } if (h && h.photorealistic) { this.toggle3D(false); } },

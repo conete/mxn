@@ -43,6 +43,12 @@ Mapstraction: {
 		}
 		return undefined;
 	},
+	dataModelMove3D: function (layer, o) {
+		var m = layer.handle && layer.handle.obj;
+		if (!m || !m.setPosition) { return; }
+		m.setPosition(mxn.tencentgl.toTX(o.lat, o.lon));
+		if (m.setRotation) { m.setRotation([0, o.heading || 0, 0]); }
+	},
 	dataVisible3D: function (layer, on) { var h = layer.handle; if (h && h.obj) { if (on) { h.obj.show(); } else { h.obj.hide(); } } },
 	dataRemove3D: function (layer) { var h = layer.handle; if (h && h.obj) { h.obj.remove ? h.obj.remove() : h.obj.destroy(); } },
 	dataZoomTo3D: function (layer) { var o = layer.options; if (typeof o.lat === 'number') { this.setCamera3D({ lat: o.lat, lon: o.lon, zoom: 17, pitch: 60 }); } }

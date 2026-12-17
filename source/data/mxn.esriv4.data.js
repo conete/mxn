@@ -30,6 +30,46 @@ function symbol3DFor(geomType, s, opacity, z) {
 	return null;
 }
 
+/**
+ * 3D objects (SceneView): a glTF / GLB file as an object symbol, or a symbol from one of Esri's 3D web styles
+ * (EsriRealisticTransportationStyle, EsriRecreationStyle, EsriRealisticTreesStyle ...), turned and sized after it loads.
+ * m = layer.modelFor(feature) or the options of map.addModel.
+ */
+var webStyles = {};
+function modelSymbol(m) {
+	if (m.webStyle && m.name) { return { type: 'web-style', styleName: m.webStyle, name: m.name }; }
+	// ArcGIS turns a glTF model's +Z (its front) to the south at heading 0: +180 keeps mxn's heading (front to the given bearing)
+	var sl = { type: 'object', resource: { href: m.url }, heading: (m.heading || 0) + 180, tilt: m.pitch || 0, anchor: 'bottom' };
+	if (m.size) { sl.height = m.size; }
+	return { type: 'point-3d', symbolLayers: [sl] };
+}
+/** glTF objects with a scale (and no size): ArcGIS sizes objects in metres, so read the model's own height */
+function fitGltf(g, m) {
+	if (m.webStyle || m.size || !m.url || (m.scale || 1) === 1 || !mxn.gltfSize) { return; }
+	mxn.gltfSize(m.url).then(function (d) {
+		var c = g.symbol.clone(), l0 = c.symbolLayers.getItemAt(0);
+		l0.height = d.y * m.scale; l0.width = d.x * m.scale; l0.depth = d.z * m.scale;
+		g.symbol = g._mxnBase = c;
+	})['catch'](function () { });
+}
+/** web-style symbols load from ArcGIS Online: fetch once per style + name, then set heading and size on a copy */
+function fitWebStyle(g, m) {
+	if (!(m.webStyle && m.name) || !g.symbol || !g.symbol.fetchSymbol) { return; }
+	var key = m.webStyle + '|' + m.name;
+	var p = webStyles[key] || (webStyles[key] = g.symbol.fetchSymbol());
+	p.then(function (sym) {
+		var c = sym.clone(), l0 = c.symbolLayers && c.symbolLayers.getItemAt(0);
+		if (l0) {
+			var k = (m.size && l0.height ? m.size / l0.height : 1) * (m.scale || 1);
+			if (k !== 1) { ['width', 'depth', 'height'].forEach(function (d) { if (l0[d]) { l0[d] = l0[d] * k; } }); }
+			l0.heading = m.heading || 0;
+			l0.anchor = 'bottom';
+		}
+		g.symbol = g._mxnBase = c;
+	})['catch'](function (e) { if (window.console) { console.warn('mxn: ArcGIS web style ' + key + ': ' + e.message); } });
+}
+mxn.esriModels = { symbol: modelSymbol, fit: function (g, m) { fitWebStyle(g, m); fitGltf(g, m); } };
+
 function symbolFor(geomType, s, opacity, z) {
 	if (z && z.height > 0) { var s3 = symbol3DFor(geomType, s, opacity, z); if (s3) { return s3; } }
 	var t = geomType.replace('Multi', '');
@@ -134,8 +174,19 @@ Mapstraction: {
 		h.removeAll();
 		var graphics = [];
 		var is3D = this.maps[this.api].type === '3d', absolute = layer.style.elevation === 'absolute';
-		h.elevationInfo = is3D && absolute ? { mode: 'absolute-height' } : null;
+		h.elevationInfo = is3D && absolute ? { mode: 'absolute-height' } : (is3D && layer.style.model ? { mode: 'relative-to-ground' } : null);
 		layer.visibleFeatures().forEach(function (f) {
+			var mdl = is3D ? layer.modelFor(f) : null;
+			if (mdl && (mdl.url || (mdl.webStyle && mdl.name))) {
+				var popupM = layer.popupFor(f);
+				var gm = new E.Graphic({ geometry: { type: 'point', longitude: mdl.lon, latitude: mdl.lat, z: mdl.altitude, hasZ: true }, symbol: modelSymbol(mdl),
+					attributes: mxn.util.merge({}, f.properties), popupTemplate: popupM ? { title: layer.name, content: popupM } : null });
+				fitWebStyle(gm, mdl);
+				fitGltf(gm, mdl);
+				gm.mxnFeature = f;
+				graphics.push(gm);
+				return;
+			}
 			var geom = esriGeometry(f.geometry, is3D && absolute);
 			if (!geom) { return; }
 			var s = layer.styleFor(f);

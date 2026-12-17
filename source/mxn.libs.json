@@ -543,7 +543,8 @@
     "mvt",
     "overpass",
     "wms",
-    "csv"
+    "csv",
+    "model"
    ],
    "basemaps": [
     "osm",
@@ -733,7 +734,8 @@
     "xyz",
     "mvt",
     "overpass",
-    "csv"
+    "csv",
+    "model"
    ],
    "basemaps": [
     "streets",

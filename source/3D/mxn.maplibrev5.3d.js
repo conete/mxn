@@ -13,12 +13,154 @@ function buildingLayers(map) {
 	return ((st && st.layers) || []).filter(function (l) { return l.type === 'fill-extrusion' && !/^mxn-/.test(l.id); });
 }
 
+// ------------------------------------------------------------------------------------------------- glTF objects
+// MapLibre has no model layer, so mxn draws glTF objects with three.js in a custom layer (the approach of MapLibre's
+// "3D model with three.js" example). three.js is loaded on first use as ES modules from jsDelivr (pages served over
+// http(s); set mxn.config.threeModule / threeGLTFLoader to your own copies).
+var THREE_VERSION = '0.187.0';
+var threeLib = null;
+function loadThree() {
+	if (!threeLib) {
+		var base = 'https://cdn.jsdelivr.net/npm/three@' + THREE_VERSION;
+		threeLib = Promise.all([import(mxn.config.threeModule || base + '/+esm'), import(mxn.config.threeGLTFLoader || base + '/examples/jsm/loaders/GLTFLoader.js/+esm')])
+			.then(function (m) { return { T: m[0], GLTFLoader: m[1].GLTFLoader }; });
+		threeLib['catch'](function () { threeLib = null; });
+	}
+	return threeLib;
+}
+
+/** per map: one three.js scene in one custom layer; objects are placed in metres around the first one */
+function models(ms) {
+	if (ms.glModels) { return ms.glModels; }
+	var map = ms.maps[ms.api], st = ms.glModels = { items: {}, origin: null, files: {} };
+	st.ready = loadThree().then(function (lib) {
+		var T = st.T = lib.T;
+		st.loader = new lib.GLTFLoader();
+		st.scene = new T.Scene();
+		st.camera = new T.Camera();
+		st.scene.add(new T.AmbientLight(0xffffff, 1.7));
+		var sun = new T.DirectionalLight(0xffffff, 2.4);
+		sun.position.set(70, -90, 140);
+		st.scene.add(sun);
+		st.layer = {
+			id: 'mxn-models', type: 'custom', renderingMode: '3d',
+			onAdd: function (m, gl) { st.renderer = new T.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); st.renderer.autoClear = false; },
+			render: function (gl, args) { drawModels(ms, st, args); }
+		};
+		var add = function () { if (map.style && map.style._loaded && !map.getLayer('mxn-models')) { try { map.addLayer(st.layer); } catch (e) { /* style loading */ } } };
+		add();
+		map.on('styledata', add);
+		return st;
+	});
+	return st;
+}
+
+function mercator(ms, lon, lat) { return ms.gl.MercatorCoordinate.fromLngLat([lon, lat], 0); }
+
+/** puts an item where it belongs: position in metres from the origin, heading (clockwise from north), pitch, size */
+function placeModel(ms, st, it) {
+	if (!it.obj) { return; }
+	var mc = mercator(ms, it.lon, it.lat);
+	if (!st.origin) { st.origin = mc; }
+	var s = st.origin.meterInMercatorCoordinateUnits(), RAD = Math.PI / 180;
+	it.obj.position.set((mc.x - st.origin.x) / s, -(mc.y - st.origin.y) / s, it.altitude || 0);
+	it.obj.rotation.set(0, 0, Math.PI - (it.heading || 0) * RAD);    // glTF faces +Z; after standing it up it faces south
+	it.tilt.rotation.set((it.pitch || 0) * RAD, 0, 0);
+	var k = it.size && it.height ? it.size / it.height : (it.scale || 1);
+	it.obj.scale.set(k, k, k);
+	it.obj.visible = it.visible !== false;
+}
+
+function drawModels(ms, st, args) {
+	if (!st.origin || !st.renderer) { return; }
+	var T = st.T, map = ms.maps[ms.api];
+	var matrix = (args && args.defaultProjectionData && args.defaultProjectionData.mainMatrix) || (args && args.modelViewProjectionMatrix) || args;
+	var terrain = map.getTerrain && map.getTerrain() && map.queryTerrainElevation;
+	if (terrain) {
+		Object.keys(st.items).forEach(function (k) { var it = st.items[k]; if (it.obj) { it.obj.position.z = (it.altitude || 0) + (map.queryTerrainElevation([it.lon, it.lat]) || 0); } });
+	}
+	var s = st.origin.meterInMercatorCoordinateUnits();
+	var l = new T.Matrix4().makeTranslation(st.origin.x, st.origin.y, st.origin.z).scale(new T.Vector3(s, -s, s));
+	st.camera.projectionMatrix = new T.Matrix4().fromArray(matrix).multiply(l);
+	st.renderer.resetState();
+	st.renderer.render(st.scene, st.camera);
+}
+
+/** adds or updates one object: o = { url, lat, lon, altitude, heading, pitch, scale, size } */
+function setModel(ms, key, o) {
+	var st = models(ms);
+	return st.ready.then(function () {
+		var T = st.T, map = ms.maps[ms.api], it = st.items[key];
+		if (it && o.url && it.url !== o.url) { if (it.obj) { st.scene.remove(it.obj); } it = null; }
+		if (!it && !o.url) { return null; }   // a move for an object that is gone
+		if (!it) {
+			it = st.items[key] = { url: o.url };
+			var file = st.files[o.url] || (st.files[o.url] = new Promise(function (resolve, reject) { st.loader.load(o.url, resolve, undefined, reject); }));
+			it.loading = file.then(function (gltf) {
+				if (st.items[key] !== it) { return; }
+				var inner = gltf.scene.clone(true);
+				inner.rotation.x = Math.PI / 2;                    // glTF is Y-up, the map is Z-up
+				it.height = new T.Box3().setFromObject(gltf.scene).getSize(new T.Vector3()).y || 1;
+				it.tilt = new T.Group();
+				it.tilt.add(inner);
+				it.obj = new T.Group();
+				it.obj.add(it.tilt);
+				st.scene.add(it.obj);
+				placeModel(ms, st, it);
+				map.triggerRepaint();
+			});
+		}
+		['lat', 'lon', 'altitude', 'heading', 'pitch', 'scale', 'size', 'visible'].forEach(function (k) { if (o[k] !== undefined) { it[k] = o[k]; } });
+		placeModel(ms, st, it);
+		map.triggerRepaint();
+		return it.loading;
+	});
+}
+
+function dropModel(ms, key) {
+	var st = ms.glModels, it = st && st.items[key];
+	if (!it) { return; }
+	if (it.obj) { st.scene.remove(it.obj); }
+	delete st.items[key];
+	ms.maps[ms.api].triggerRepaint();
+}
+
 mxn.register('maplibrev5', {
 Mapstraction: {
 
+	/** the glTF objects of a data layer with layer.setModel (from data/mxn.maplibrev5.data.js) */
+	modelSync3D: function (layer, items) {
+		var ms = this, prefix = 'L' + layer.id + ':', want = {};
+		items.forEach(function (m) { want[prefix + m.id] = m; });
+		Object.keys((this.glModels && this.glModels.items) || {}).forEach(function (k) { if (k.indexOf(prefix) === 0 && !want[k]) { dropModel(ms, k); } });
+		Object.keys(want).forEach(function (k) { setModel(ms, k, want[k]); });
+		return true;
+	},
+	modelVisible3D: function (layer, on) {
+		var st = this.glModels, prefix = 'L' + layer.id + ':';
+		if (!st) { return; }
+		Object.keys(st.items).forEach(function (k) { if (k.indexOf(prefix) === 0) { st.items[k].visible = on; if (st.items[k].obj) { st.items[k].obj.visible = on; } } });
+		this.maps[this.api].triggerRepaint();
+	},
+
+	/** map.addModel on MapLibre / Mapbox / MapTiler */
+	dataNative3D: function (layer) {
+		if (layer.type !== 'model') { return undefined; }
+		var o = layer.options;
+		layer.handle = { modelKey: 'M' + layer.id };
+		return setModel(this, layer.handle.modelKey, { url: o.url, lat: o.lat, lon: o.lon, altitude: o.altitude || 0, heading: o.heading || 0, pitch: o.pitch || 0,
+			scale: o.scale || 1, size: o.size }).then(function () { return layer.handle; });
+	},
+	dataModelMove3D: function (layer, o) {
+		if (layer.handle && layer.handle.modelKey) { setModel(this, layer.handle.modelKey, { lat: o.lat, lon: o.lon, altitude: o.altitude, heading: o.heading, pitch: o.pitch }); }
+	},
+	dataVisible3D: function (layer, on) { if (layer.handle && layer.handle.modelKey) { setModel(this, layer.handle.modelKey, { visible: on }); } },
+	dataRemove3D: function (layer) { if (layer.handle && layer.handle.modelKey) { dropModel(this, layer.handle.modelKey); } },
+	dataZoomTo3D: function (layer) { var o = layer.options; this.providerHook('setCamera3D', [{ lat: o.lat, lon: o.lon, zoom: 18, pitch: 65 }], false); },
+
 	caps3D: function () {
 		var map = this.maps[this.api];
-		return { view: true, terrain: !!map.setTerrain, buildings: true, extrude: true, symbols3D: 'columns', tiles3d: false, scene: false, model: false, globe: false };
+		return { view: true, terrain: !!map.setTerrain, buildings: true, extrude: true, symbols3D: 'columns', tiles3d: false, scene: false, model: true, globe: false };
 	},
 
 	setCamera3D: function (cam) {

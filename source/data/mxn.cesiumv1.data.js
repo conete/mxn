@@ -47,8 +47,20 @@ Mapstraction: {
 				e.mxnFeature = f; e.mxnLayer = layer;
 			};
 			var z = layer.heightFor(f);
+			var mdl = layer.modelFor(f);
 			var point = function (c) {
 				var size = s.size || 12, fill = s.selected ? s.color : s.fillColor;
+				if (mdl && mdl.url) {
+					// a glTF object (layer.setModel); its heading follows mxn's convention (degrees clockwise from north)
+					var mp = Cesium.Cartesian3.fromDegrees(c[0], c[1], mdl.altitude || 0);
+					add({ position: mp, orientation: mxn.cesium3D ? mxn.cesium3D.orient(mp, mdl.heading, 0, 0) : undefined,
+						model: { uri: mdl.url, scale: mdl.scale || 1, minimumPixelSize: s.minimumPixelSize || 0,
+							heightReference: mdl.altitude ? Cesium.HeightReference.RELATIVE_TO_GROUND : Cesium.HeightReference.CLAMP_TO_GROUND,
+							silhouetteColor: s.selected ? color(s.color) : undefined, silhouetteSize: s.selected ? 2 : 0 } }, c);
+					var ent = ds.entities.values[ds.entities.values.length - 1];
+					if (mdl.size && mxn.gltfSize) { mxn.gltfSize(mdl.url).then(function (d) { ent.model.scale = mdl.size / (d.y || 1); })['catch'](function () { }); }
+					return;
+				}
 				if (z && z.height > 0) {
 					// 3D symbols: cylinder / cone / column (default), sphere, cube -- standing on the ground, z.height tall
 					var r = z.radius || 30, hgt = z.height, shape = z.symbol || 'cylinder', mat = color(fill, Math.max(0.75, s.fillOpacity) * op);

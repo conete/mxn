@@ -892,6 +892,44 @@ DataLayer.prototype = {
 		return this.redraw();
 	},
 
+	/**
+	 * 3D objects for the points of the layer (3D views): every point becomes a glTF model, or on ArcGIS a symbol of Esri's
+	 * 3D library. Values are numbers / strings, '{field}' or function (properties, feature):
+	 *   { url: 'plane.glb' | '{model}', scale: 2, size: 12 (metres tall; ArcGIS, MapLibre, Google), heading: '{course}',
+	 *     altitude: 300, webStyle: 'EsriRecreationStyle', name: 'Swing' | '{kind}' }
+	 * webStyle names an Esri web style (ArcGIS only: EsriRealisticTransportationStyle, EsriRecreationStyle,
+	 * EsriRealisticStreetSceneStyle, EsriRealisticTreesStyle, EsriLowPolyVegetationStyle ...); other maps use url, or keep
+	 * their 2D symbol when there is none. setModel(null) goes back to symbols.
+	 */
+	setModel: function (spec) {
+		this.style.model = spec || null;
+		return this.redraw();
+	},
+
+	/** resolved 3D object of a point feature, or null */
+	modelFor: function (f) {
+		var m = this.style.model;
+		if (!m || !f.geometry || f.geometry.type !== 'Point') { return null; }
+		var val = function (x, num) {
+			if (typeof x === 'function') { x = x(f.properties, f); }
+			else if (typeof x === 'string' && /^\{.+\}$/.test(x)) { x = f.properties[x.slice(1, -1)]; }
+			if (!num) { return x === undefined || x === null || x === '' ? null : x; }
+			return x === undefined || x === null || x === '' || isNaN(Number(x)) ? null : Number(x);
+		};
+		var c = f.geometry.coordinates;
+		return { url: val(m.url), webStyle: m.webStyle || null, name: val(m.name), scale: val(m.scale, true) || 1, size: val(m.size, true),
+			heading: val(m.heading, true) || 0, altitude: val(m.altitude, true) || (c.length > 2 && this.style.elevation === 'absolute' ? c[2] : 0),
+			lat: c[1], lon: c[0], id: f.__mxnId };
+	},
+
+	/** moves the model of a model layer (map.addModel): moveModel({ lat, lon, altitude, heading }) -- for animations */
+	moveModel: function (pos) {
+		var o = this.options;
+		['lat', 'lon', 'altitude', 'heading', 'pitch', 'roll'].forEach(function (k) { if (typeof pos[k] === 'number') { o[k] = pos[k]; } });
+		this.map.providerHook('dataModelMove3D', [this, o], null);
+		return this;
+	},
+
 	/** 3D point symbols: 'cylinder' | 'cone' | 'sphere' | 'cube' | 'column', sized by opts.height (field or metres) and opts.radius (m) */
 	setSymbol3D: function (shape, opts) {
 		opts = opts || {};

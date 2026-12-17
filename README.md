@@ -145,12 +145,17 @@ countries.extrude('POP_EST', { scale: 0.001 });       // any data layer: polygon
 quakes.setSymbol3D('cylinder', { height: 'mag', scale: 60000, radius: 40000 });   // cylinder, cone, sphere, cube
 map.addData({ type: 'scene', url: '.../SceneServer' });              // I3S scene layers (ArcGIS, Cesium)
 map.addData({ type: '3dtiles', url: '.../tileset.json' });           // OGC 3D Tiles (Cesium, ArcGIS meshes, Tencent); url: 'google' for Google's photorealistic tiles
-map.addModel({ url: 'plane.glb', lat: 47.37, lon: 8.54, altitude: 300, heading: 90 });   // glTF models
+var plane = map.addModel({ url: 'plane.glb', lat: 47.37, lon: 8.54, altitude: 300, heading: 90, scale: 2 });   // glTF objects
+plane.moveModel({ lat: 47.38, lon: 8.55, heading: 45 });                          // animate them
+parked.setModel({ url: 'plane.glb', heading: '{course}' });                        // every point of a layer as an object
+park.setModel({ webStyle: 'EsriRecreationStyle', name: '{kind}' });               // ArcGIS: Esri's 3D library (swings, trees, cars, planes ...)
 map.capabilities3D();                                  // what this map can do
 ```
 
 Leaflet and OpenLayers draw in 2D only (OpenLayers' ol-cesium add-on needs a bundler), so on them `toggle3D(true)` and the
 3D calls open a CesiumJS globe over the map with the same basemap, camera and data layers, and `toggle3D(false)` returns.
+glTF objects work on ArcGIS, Cesium, MapLibre / Mapbox (drawn with three.js, loaded on first use), Google 3D, Tencent and the
+globe; the same `heading` (degrees clockwise from north), `scale` and `size` (metres) give the same result on each.
 
 ## Local maps
 

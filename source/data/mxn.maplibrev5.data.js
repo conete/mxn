@@ -36,11 +36,12 @@ mxn.register('maplibrev5', {
 Mapstraction: {
 
 	dataDraw: function (layer) {
-		var ms = this, map = this.maps[this.api];
+		var ms = this, map = this.maps[this.api], models = [];
 		var feats = layer.visibleFeatures().map(function (f) {
 			var p = mxn.util.merge(mxn.util.merge({}, f.properties), toProps(layer, f)), g = f.geometry;
-			var z = layer.heightFor(f);
-			if (z && z.height > 0) {
+			var z = layer.heightFor(f), mdl = layer.modelFor(f);
+			if (mdl && mdl.url) { models.push(mdl); p._m = 1; }   // drawn as a glTF object by the 3D module
+			else if (z && z.height > 0) {
 				p._h = z.base + z.height; p._b = z.base;
 				// points become columns: a 24-sided polygon of style.radius metres
 				if (g.type === 'Point') { g = { type: 'Polygon', coordinates: [mxn.geo.circle(g.coordinates[1], g.coordinates[0], z.radius || 30, 24)] }; }
@@ -65,7 +66,7 @@ Mapstraction: {
 				{ id: id + '-line', type: 'line', source: id, filter: ['all', ['!=', ['geometry-type'], 'Point'], ['!', ['has', '_h']]],
 					paint: mxn.util.merge({ 'line-color': ['get', '_c'], 'line-width': ['get', '_w'], 'line-opacity': ['get', '_o'] }, lineDash ? { 'line-dasharray': lineDash } : {}),
 					layout: { visibility: vis, 'line-join': 'round', 'line-cap': 'round' } },
-				{ id: id + '-pt', type: 'symbol', source: id, filter: ['==', ['geometry-type'], 'Point'],
+				{ id: id + '-pt', type: 'symbol', source: id, filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['has', '_m']]],
 					layout: { visibility: vis, 'icon-image': ['get', '_sym'], 'icon-allow-overlap': true, 'icon-ignore-placement': true } }
 			];
 			h = { id: id, source: { type: 'geojson', data: fc }, layers: layers };
@@ -116,10 +117,15 @@ Mapstraction: {
 			if (map.getLayer(id + '-ext')) { map.setPaintProperty(id + '-ext', 'fill-extrusion-opacity', Math.max(0.6, Math.min(1, (layer.style.fillOpacity || 0.25) * 3)) * layer.opacity); }
 			this.providerHook('dataVisible', [layer, vis === 'visible']);
 		}
+		if (models.length || layer._glModels) {
+			layer._glModels = models.length > 0;
+			this.providerHook('modelSync3D', [layer, layer.visible && layer.inZoomRange() ? models : []], null);
+		}
 		return h;
 	},
 
 	dataVisible: function (layer, on) {
+		if (layer._glModels) { this.providerHook('modelVisible3D', [layer, on], null); }
 		var map = this.maps[this.api], h = layer.handle;
 		if (!h || !h.layers) { if (layer.tileMap) { if (on) { layer.tileMap.show(); } else { layer.tileMap.hide(); } } return; }
 		h.hidden = !on;
@@ -133,6 +139,7 @@ Mapstraction: {
 
 	dataRemove: function (layer) {
 		var map = this.maps[this.api];
+		if (layer._glModels) { this.providerHook('modelSync3D', [layer, []], null); }
 		if (layer.handle) {
 			if (map.getLayer(layer.handle.id + '-label')) { map.removeLayer(layer.handle.id + '-label'); }
 			mxn.glUtil.remove(this, layer.handle);

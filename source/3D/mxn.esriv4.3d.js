@@ -78,14 +78,35 @@ Mapstraction: {
 		if (layer.type === '3dtiles') {
 			return esriImport(['esri/layers/IntegratedMesh3DTilesLayer']).then(function (m) { return add(new m[0]({ url: o.url, title: layer.name, opacity: layer.opacity })); });
 		}
-		// glTF / GLB model: a point graphic with an object symbol that references the file
+		// a model: a point graphic with an object symbol that references the glTF file, or a symbol of Esri's 3D library
+		// (webStyle + name); size in metres (without it the model keeps its own size)
 		var E = mxn.esri;
-		var gl = new E.GraphicsLayer({ title: layer.name, elevationInfo: { mode: o.altitude ? 'relative-to-ground' : 'on-the-ground' } });
-		var sl = { type: 'object', resource: { href: o.url }, heading: o.heading || 0, tilt: o.pitch || 0, anchor: 'bottom' };
-		if (o.size) { sl.height = o.size; }   // metres; without it the model keeps its own size
-		gl.add(new E.Graphic({ geometry: { type: 'point', longitude: o.lon, latitude: o.lat, z: o.altitude || 0, hasZ: !!o.altitude },
-			symbol: { type: 'point-3d', symbolLayers: [sl] }, attributes: { name: layer.name }, popupTemplate: o.popup ? { title: layer.name, content: o.popup } : null }));
+		var gl = new E.GraphicsLayer({ title: layer.name, elevationInfo: { mode: 'relative-to-ground' } });
+		var g = new E.Graphic({ geometry: { type: 'point', longitude: o.lon, latitude: o.lat, z: o.altitude || 0, hasZ: true },
+			symbol: mxn.esriModels.symbol(o), attributes: { name: layer.name }, popupTemplate: o.popup ? { title: layer.name, content: o.popup } : null });
+		mxn.esriModels.fit(g, o);
+		gl.add(g);
 		return add(gl);
+	},
+
+	/** moves (and turns) the model of a model layer -- animations */
+	dataModelMove3D: function (layer, o) {
+		var h = layer.handle, g = h && h.graphics && h.graphics.getItemAt(0);
+		if (!g) { return; }
+		g.geometry = { type: 'point', longitude: o.lon, latitude: o.lat, z: o.altitude || 0, hasZ: true, spatialReference: { wkid: 4326 } };
+		// turning: one symbol per 5 degrees, reused -- a new symbol every frame makes ArcGIS build new render resources
+		// until it reaches its memory limit
+		var base = g._mxnBase || g.symbol, l0 = base && base.symbolLayers && base.symbolLayers.getItemAt(0);
+		if (!l0 || typeof o.heading !== 'number') { return; }
+		var hd = Math.round((o.heading + (o.webStyle ? 0 : 180)) / 5) * 5 % 360;   // glTF files: see modelSymbol
+		if (!g._mxnTurns || g._mxnTurns.base !== base) { g._mxnTurns = { base: base }; }
+		var c = g._mxnTurns[hd];
+		if (!c) {
+			c = g._mxnTurns[hd] = base.clone();
+			c.symbolLayers.getItemAt(0).heading = hd;
+			if (typeof o.pitch === 'number') { c.symbolLayers.getItemAt(0).tilt = o.pitch; }
+		}
+		if (g.symbol !== c) { g.symbol = c; }
 	},
 
 	dataVisible3D: function (layer, on) { if (layer.handle) { layer.handle.visible = on; } },

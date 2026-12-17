@@ -99,7 +99,7 @@ var providers = {
 		name: 'MapLibre GL JS', vendor: 'MapLibre (open source)', category: 'open', region: 'global',
 		homepage: 'https://maplibre.org', license: 'BSD-3-Clause',
 		status: 'active', offline: 'bundle', gl: 'maplibregl',
-		data: ['geojson', 'xyz', 'mvt', 'overpass', 'wms', 'csv'],
+		data: ['geojson', 'xyz', 'mvt', 'overpass', 'wms', 'csv', 'model'],
 		basemaps: ['osm', 'streets', 'liberty', 'bright', 'positron', 'light', 'dark', 'satellite', 'offline', 'demo'],
 		latest: '6.22.0',
 		versions: {
@@ -150,7 +150,7 @@ var providers = {
 		terms: 'https://www.mapbox.com/legal/tos',
 		status: 'active', offline: 'selfhost', gl: 'mapboxgl',
 		key: { name: 'mapbox', label: 'Access token (pk.…)', url: 'https://account.mapbox.com/access-tokens/', required: true },
-		data: ['geojson', 'xyz', 'mvt', 'overpass', 'csv'],
+		data: ['geojson', 'xyz', 'mvt', 'overpass', 'csv', 'model'],
 		basemaps: ['streets', 'outdoors', 'light', 'dark', 'satellite', 'hybrid', 'navigation', 'standard'],
 		latest: '3.37.1',
 		ids: { mapboxv2: '3.3.1-mapbox.js', mapbox: '3.37.1' },
