@@ -38,7 +38,15 @@ Mapstraction: {
 	dataDraw: function (layer) {
 		var ms = this, map = this.maps[this.api];
 		var feats = layer.visibleFeatures().map(function (f) {
-			return { type: 'Feature', geometry: f.geometry, properties: mxn.util.merge(mxn.util.merge({}, f.properties), toProps(layer, f)) };
+			var p = mxn.util.merge(mxn.util.merge({}, f.properties), toProps(layer, f)), g = f.geometry;
+			var z = layer.heightFor(f);
+			if (z && z.height > 0) {
+				p._h = z.base + z.height; p._b = z.base;
+				// points become columns: a 24-sided polygon of style.radius metres
+				if (g.type === 'Point') { g = { type: 'Polygon', coordinates: [mxn.geo.circle(g.coordinates[1], g.coordinates[0], z.radius || 30, 24)] }; }
+				else if (g.type === 'MultiPoint') { g = { type: 'MultiPolygon', coordinates: g.coordinates.map(function (c) { return [mxn.geo.circle(c[1], c[0], z.radius || 30, 24)]; }) }; }
+			}
+			return { type: 'Feature', geometry: g, properties: p };
 		});
 		var fc = { type: 'FeatureCollection', features: feats };
 		var id = 'mxn-data-' + layer.id;
@@ -48,9 +56,13 @@ Mapstraction: {
 		if (!h) {
 			var lineDash = layer.style.dash ? String(layer.style.dash).split(/[ ,]+/).map(function (n) { return Number(n) / (layer.style.width || 2); }) : null;
 			var layers = [
-				{ id: id + '-fill', type: 'fill', source: id, filter: ['==', ['geometry-type'], 'Polygon'],
+				{ id: id + '-fill', type: 'fill', source: id, filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['!', ['has', '_h']]],
 					paint: { 'fill-color': ['get', '_f'], 'fill-opacity': ['get', '_fo'] }, layout: { visibility: vis } },
-				{ id: id + '-line', type: 'line', source: id, filter: ['!=', ['geometry-type'], 'Point'],
+				// extruded polygons and columns (style.height / layer.extrude / setSymbol3D)
+				{ id: id + '-ext', type: 'fill-extrusion', source: id, filter: ['has', '_h'],
+					paint: { 'fill-extrusion-color': ['get', '_f'], 'fill-extrusion-height': ['get', '_h'], 'fill-extrusion-base': ['get', '_b'],
+						'fill-extrusion-opacity': Math.max(0.6, Math.min(1, (layer.style.fillOpacity || 0.25) * 3)) * layer.opacity }, layout: { visibility: vis } },
+				{ id: id + '-line', type: 'line', source: id, filter: ['all', ['!=', ['geometry-type'], 'Point'], ['!', ['has', '_h']]],
 					paint: mxn.util.merge({ 'line-color': ['get', '_c'], 'line-width': ['get', '_w'], 'line-opacity': ['get', '_o'] }, lineDash ? { 'line-dasharray': lineDash } : {}),
 					layout: { visibility: vis, 'line-join': 'round', 'line-cap': 'round' } },
 				{ id: id + '-pt', type: 'symbol', source: id, filter: ['==', ['geometry-type'], 'Point'],
@@ -75,7 +87,7 @@ Mapstraction: {
 					if (!layerIds.length) { return; }
 					var hits = map.queryRenderedFeatures(e.point, { layers: layerIds });
 					if (!hits.length) { return; }
-					var lid = hits[0].layer.id.replace(/-(fill|line|pt|label)$/, '').replace('mxn-data-', '');
+					var lid = hits[0].layer.id.replace(/-(fill|ext|line|pt|label)$/, '').replace('mxn-data-', '');
 					var lyr = ms.getDataLayer(lid);
 					if (!lyr) { return; }
 					var fid = hits[0].properties._id;
@@ -101,6 +113,7 @@ Mapstraction: {
 					map.setPaintProperty(id + '-label', 'text-color', layer.label.color || '#1f2937');
 				}
 			}
+			if (map.getLayer(id + '-ext')) { map.setPaintProperty(id + '-ext', 'fill-extrusion-opacity', Math.max(0.6, Math.min(1, (layer.style.fillOpacity || 0.25) * 3)) * layer.opacity); }
 			this.providerHook('dataVisible', [layer, vis === 'visible']);
 		}
 		return h;

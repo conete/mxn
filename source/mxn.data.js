@@ -800,7 +800,9 @@ mxn.data = {
 	fetchJSON: fetchJSON,
 	fetchText: fetchText,
 	/** server-rendered sources: drawn by the provider, no features on the client */
-	serverRendered: ['wms', 'xyz', 'mapservice', 'kml']
+	serverRendered: ['wms', 'xyz', 'mapservice', 'kml', '3dtiles', 'scene', 'model'],
+	/** 3D sources, drawn by the 3D module of each engine (dataNative3D) */
+	threeD: ['3dtiles', 'scene', 'model']
 };
 
 // ------------------------------------------------------------------------------------------------- DataLayer
@@ -855,6 +857,46 @@ DataLayer.prototype = {
 		if (f.properties.__mxnStyle) { mxn.util.merge(s, f.properties.__mxnStyle); }
 		if (this.selection[f.__mxnId]) { s = mxn.util.merge(s, SELECT_STYLE); s.selected = true; }
 		return s;
+	},
+
+	/**
+	 * 3D: { height, base } in metres for a feature, or null when the layer is flat. style.height (and style.base) are
+	 * a number, a field name ('floors' or '{floors}') or function (properties, feature); style.heightScale multiplies.
+	 */
+	heightFor: function (f) {
+		var s = this.styleFor(f);
+		if (s.height === null || s.height === undefined || s.height === false) { return null; }
+		var val = function (v) {
+			if (typeof v === 'function') { return Number(v(f.properties, f)); }
+			if (typeof v === 'string') { var k = v.replace(/^\{|\}$/g, ''); return f.properties.hasOwnProperty(k) ? Number(f.properties[k]) : Number(v); }
+			return Number(v);
+		};
+		var h = val(s.height) * (s.heightScale || 1);
+		if (!isFinite(h)) { return null; }
+		var b = s.base !== undefined && s.base !== null ? val(s.base) * (s.heightScale || 1) : 0;
+		return { height: Math.max(0, h), base: isFinite(b) ? Math.max(0, b) : 0, symbol: s.symbol3D || null, radius: s.radius || null };
+	},
+
+	/** extrude polygons (and points, as columns) by a field or a number of metres: layer.extrude('floors', { scale: 3 }) */
+	extrude: function (height, opts) {
+		opts = opts || {};
+		var st = { height: height === undefined ? 'height' : height, heightScale: opts.scale || 1, base: opts.base || 0 };
+		if (opts.radius) { st.radius = opts.radius; }
+		if (opts.symbol) { st.symbol3D = opts.symbol; }
+		return this.setStyle(st);
+	},
+
+	/** back to flat drawing */
+	flatten: function () {
+		this.style.height = null; this.style.symbol3D = null;
+		return this.redraw();
+	},
+
+	/** 3D point symbols: 'cylinder' | 'cone' | 'sphere' | 'cube' | 'column', sized by opts.height (field or metres) and opts.radius (m) */
+	setSymbol3D: function (shape, opts) {
+		opts = opts || {};
+		return this.setStyle({ symbol3D: shape || 'cylinder', height: opts.height !== undefined ? opts.height : (this.style.height || 1000),
+			heightScale: opts.scale || this.style.heightScale || 1, radius: opts.radius || this.style.radius || 1000 });
 	},
 
 	labelFor: function (f) {
@@ -1163,6 +1205,7 @@ DataLayer.prototype = {
 	},
 
 	zoomTo: function () {
+		if (this.native3D) { this.map.providerHook('dataZoomTo3D', [this], null); return this; }
 		if (this.native && this.map.invoker.has('dataNativeZoomTo')) { return this.map.invoker.go('dataNativeZoomTo', [this]); }
 		var b = geo.bbox(this.visibleFeatures().length ? this.visibleFeatures() : this.features.features);
 		if (!b) { return this; }
@@ -1181,7 +1224,8 @@ DataLayer.prototype = {
 	setOpacity: function (op) {
 		op = Number(op);
 		this.opacity = op > 1 ? op / 100 : op;
-		if (this.map.invoker.has('dataOpacity')) { this.map.invoker.go('dataOpacity', [this, this.opacity]); }
+		if (this.native3D) { this.map.providerHook('dataOpacity3D', [this, this.opacity], null); }
+		else if (this.map.invoker.has('dataOpacity')) { this.map.invoker.go('dataOpacity', [this, this.opacity]); }
 		else { this.redraw(); }
 		return this;
 	},
@@ -1211,7 +1255,8 @@ DataLayer.prototype = {
 
 	applyVisibility: function () {
 		var on = this.visible && this.inZoomRange();
-		if (this.map.invoker.has('dataVisible')) { this.map.invoker.go('dataVisible', [this, on]); }
+		if (this.native3D) { this.map.providerHook('dataVisible3D', [this, on], null); }
+		else if (this.map.invoker.has('dataVisible')) { this.map.invoker.go('dataVisible', [this, on]); }
 		else if (this.generic) {
 			this.generic.forEach(function (o) { if (on) { o.show(); } else { o.hide(); } });
 		}
@@ -1222,7 +1267,8 @@ DataLayer.prototype = {
 		if (this.heat) { this.clearHeatmap(); }
 		if (this.animation) { this.animation.stop(); }
 		if (this._zoomHook) { ms.changeZoom.removeHandler(this._zoomHook); }
-		if (ms.invoker.has('dataRemove') && (this.handle || this.native)) { ms.invoker.go('dataRemove', [this]); }
+		if (this.native3D) { ms.providerHook('dataRemove3D', [this], null); this.handle = null; }
+		else if (ms.invoker.has('dataRemove') && (this.handle || this.native)) { ms.invoker.go('dataRemove', [this]); }
 		if (this.generic) { genericClear(this); }
 		var i = ms.dataLayers.indexOf(this);
 		if (i >= 0) { ms.dataLayers.splice(i, 1); }
@@ -1523,6 +1569,80 @@ function saveWFS(layer, adds, updates, deletes, opts) {
 	});
 }
 
+/**
+ * Shared renderer for SDKs that draw every feature as its own overlay object (Baidu, AMap, Tencent, NAVER, Kakao,
+ * Yandex, 2GIS). The engine passes its SDK calls; walking the features, styles, opacity, labels, popups, clicks,
+ * visibility and 3D heights is the same for all of them.
+ *   sdk.point(c, s, f)          -> object for a point ([lon, lat]); s = effective style (opacity already applied)
+ *   sdk.line(coords, s, f)      -> object for a line
+ *   sdk.polygon(rings, s, f, z) -> object for a polygon; z = { height, base } when the layer is extruded (else null)
+ *   sdk.label(c, text, layer)   -> label object (optional)
+ *   sdk.add(o), sdk.remove(o), sdk.visible(o, on), sdk.click(o, fn(latLonPoint|null)) (optional)
+ * Points of an extruded layer become columns (a 24-sided polygon of style.radius metres) when the SDK can extrude.
+ */
+mxn.data.overlayDraw = function (ms, layer, sdk) {
+	var h = layer.handle || { objs: [] };
+	h.sdk = sdk;
+	h.objs.forEach(function (o) { try { sdk.remove(o); } catch (e) { /* already gone */ } });
+	h.objs = [];
+	var on = layer.visible && layer.inZoomRange();
+	layer.visibleFeatures().forEach(function (f) {
+		var s = layer.styleFor(f), g = f.geometry, popup = layer.popupFor(f), z = sdk.extrudes ? layer.heightFor(f) : null;
+		s.opacity = (s.opacity === undefined ? 1 : s.opacity) * layer.opacity;
+		s.fillOpacity = (s.fillOpacity === undefined ? 0.25 : s.fillOpacity) * layer.opacity;
+		var keep = function (o, at, clickable) {
+			if (!o) { return; }
+			sdk.add(o);
+			h.objs.push(o);
+			if (clickable !== false && sdk.click) {
+				sdk.click(o, function (p) {
+					var pt = p || new mxn.LatLonPoint(at[1], at[0]);
+					if (popup) { ms.openBubble(pt, popup); }
+					layer._clicked(f, pt);
+				});
+			}
+			if (!on) { sdk.visible(o, false); }
+		};
+		var point = function (c) {
+			if (z && z.height > 0) {
+				var r = z.radius || 30;
+				keep(sdk.polygon([mxn.geo.circle(c[1], c[0], r, 24)], s, f, z), c);
+			}
+			else { keep(sdk.point(c, s, f), c); }
+		};
+		var poly = function (rings) { keep(sdk.polygon(rings, s, f, z), mxn.geo.center({ type: 'Polygon', coordinates: rings })); };
+		switch (g.type) {
+			case 'Point': point(g.coordinates); break;
+			case 'MultiPoint': g.coordinates.forEach(point); break;
+			case 'LineString': keep(sdk.line(g.coordinates, s, f), g.coordinates[Math.floor(g.coordinates.length / 2)]); break;
+			case 'MultiLineString': g.coordinates.forEach(function (c) { keep(sdk.line(c, s, f), c[Math.floor(c.length / 2)]); }); break;
+			case 'Polygon': poly(g.coordinates); break;
+			case 'MultiPolygon': g.coordinates.forEach(poly); break;
+		}
+		var label = layer.labelFor(f);
+		if (label && sdk.label) { keep(sdk.label(mxn.geo.center(g), label, layer, g.type === 'Point'), null, false); }
+	});
+	h.visible = on;
+	return h;
+};
+mxn.data.overlayVisible = function (layer, on) {
+	var h = layer.handle;
+	if (h && h.objs) { h.objs.forEach(function (o) { h.sdk.visible(o, on); }); h.visible = on; }
+	else if (layer.tileMap) { if (on) { layer.tileMap.show(); } else { layer.tileMap.hide(); } }
+};
+mxn.data.overlayRemove = function (layer) {
+	var h = layer.handle;
+	if (h && h.objs) { h.objs.forEach(function (o) { try { h.sdk.remove(o); } catch (e) { /* gone */ } }); }
+	if (layer.tileMap && layer.native && layer.map.removeTileMap) { try { layer.tileMap.hide(); } catch (e) { /* gone */ } }
+	layer.handle = null;
+};
+/** label html used by the overlay engines that place DOM labels */
+mxn.data.labelHTML = function (text, layer, abovePoint) {
+	return '<div style="' + (abovePoint ? 'transform:translate(-50%,-150%);' : 'transform:translate(-50%,-50%);') + 'white-space:nowrap;font:600 ' + (layer.label.size || 12) +
+		'px system-ui,sans-serif;color:' + (layer.label.color || '#1f2937') + ';text-shadow:0 0 3px ' + (layer.label.halo || '#fff') + ',0 0 3px ' + (layer.label.halo || '#fff') +
+		';pointer-events:none">' + mxn.util.escapeHTML(text) + '</div>';
+};
+
 // generic renderer: mxn Markers and Polylines (works on every provider)
 function genericClear(layer) {
 	var ms = layer.map;
@@ -1613,7 +1733,9 @@ MS.addData = function (o) {
 	if (!o.internal) { mxn.policy.check(this.api, type === 'csv' ? 'csv' : type); }
 	this.dataLayers.push(layer);
 
-	var native = this.providerHook('dataNative', [layer], undefined);
+	var is3D = mxn.data.threeD.indexOf(type) >= 0;
+	var native = this.providerHook(is3D ? 'dataNative3D' : 'dataNative', [layer], undefined);
+	if (is3D && native !== undefined) { layer.native3D = true; }
 	if (native !== undefined) {
 		// drawn by the provider (ArcGIS FeatureLayer, WMS image, tile layer, KML ...)
 		layer.native = true;
@@ -1636,7 +1758,8 @@ MS.addData = function (o) {
 			layer.ready = Promise.resolve(layer);
 			return layer;
 		}
-		var err = mxn.ProviderError(this.api + ' cannot draw "' + type + '" layers', 'unsupported');
+		var err = mxn.ProviderError(is3D ? this.api + ' cannot draw "' + type + '" 3D layers (use esri, cesium' + (type === 'model' ? ', google, tencent or twogis' : type === '3dtiles' ? ' or tencent' : '') +
+			', or openlayers / leaflet, which open a Cesium globe)' : this.api + ' cannot draw "' + type + '" layers', 'unsupported');
 		layer.ready = Promise.reject(err);
 		layer.ready['catch'](function () { });
 		return layer;

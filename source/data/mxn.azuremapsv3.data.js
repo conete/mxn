@@ -21,14 +21,23 @@ Mapstraction: {
 
 	dataDraw: function (layer) {
 		var map = this.maps[this.api], me = this;
-		var feats = layer.visibleFeatures().map(function (f) { return new atlas.data.Feature(f.geometry, props(layer, f)); });
+		var feats = layer.visibleFeatures().map(function (f) {
+			var p = props(layer, f), g = f.geometry, z = layer.heightFor(f);
+			if (z && z.height > 0) {
+				p._h = z.base + z.height; p._b = z.base;
+				if (g.type === 'Point') { g = { type: 'Polygon', coordinates: [mxn.geo.circle(g.coordinates[1], g.coordinates[0], z.radius || 30, 24)] }; }
+			}
+			return new atlas.data.Feature(g, p);
+		});
 		var h = layer.handle;
 		var make = function () {
 			if (!h) {
 				h = { source: new atlas.source.DataSource() };
 				map.sources.add(h.source);
 				h.layers = [
-					new atlas.layer.PolygonLayer(h.source, null, { fillColor: ['get', '_f'], fillOpacity: ['get', '_fo'] }),
+					new atlas.layer.PolygonLayer(h.source, null, { fillColor: ['get', '_f'], fillOpacity: ['get', '_fo'], filter: ['!', ['has', '_h']] }),
+					// extruded polygons and columns (style.height / layer.extrude); seen in 3D when the map is pitched
+					new atlas.layer.PolygonExtrusionLayer(h.source, null, { fillColor: ['get', '_f'], fillOpacity: 0.85, height: ['get', '_h'], base: ['get', '_b'], filter: ['has', '_h'] }),
 					new atlas.layer.LineLayer(h.source, null, { strokeColor: ['get', '_c'], strokeWidth: ['get', '_w'], strokeOpacity: ['get', '_o'] }),
 					new atlas.layer.BubbleLayer(h.source, null, { color: ['get', '_f'], radius: ['get', '_r'], strokeColor: '#ffffff', strokeWidth: 1.5,
 						filter: ['==', ['geometry-type'], 'Point'] }),
@@ -36,7 +45,7 @@ Mapstraction: {
 						color: (layer.label && layer.label.color) || '#1f2937', haloColor: '#ffffff', haloWidth: 1.5 } })
 				];
 				map.layers.add(h.layers);
-				map.events.add('click', h.layers.slice(0, 3), function (e) {
+				map.events.add('click', h.layers.slice(0, 4), function (e) {
 					var sf = e.shapes && e.shapes[0];
 					var id = sf && (sf.getProperties ? sf.getProperties()._id : sf.properties && sf.properties._id);
 					var f = layer.features.features.filter(function (x) { return x.__mxnId === id; })[0];

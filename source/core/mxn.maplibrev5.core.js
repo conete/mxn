@@ -115,14 +115,18 @@ function glAdd(ms, ov) {
 		if (ov.onAdd) { ov.onAdd(map); }
 	};
 	ms.glOverlays[ov.id] = ov;
-	if (map.isStyleLoaded()) {
+	// sources and layers can be added as soon as the style document is parsed -- isStyleLoaded() also waits for every
+	// tile, which never settles while a tilted or animated map keeps loading tiles
+	var styleReady = function () { return !!(map.style && (map.style._loaded || map.isStyleLoaded())); };
+	if (styleReady()) {
 		try { doAdd(); return ov; } catch (e) { /* style still loading: wait */ }
 	}
 	var retry = function () {
-		if (ov.added || ov.removed) { map.off('idle', retry); return; }
-		if (map.isStyleLoaded()) {
+		if (ov.added || ov.removed) { map.off('idle', retry); map.off('styledata', retry); return; }
+		if (styleReady()) {
 			try { doAdd(); } catch (e) { return; }
 			map.off('idle', retry);
+			map.off('styledata', retry);
 		}
 	};
 	map.on('idle', retry);

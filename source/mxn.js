@@ -509,6 +509,76 @@ mxn.util = {
 };
 
 /**
+ * China's map datums. Maps of mainland China must use GCJ-02 (AMap, Tencent) or Baidu's BD-09, which are offset from
+ * WGS-84 by a few hundred metres. mxn keeps every coordinate in WGS-84 (GPS, GeoJSON, OSM) and converts at the edge:
+ * the Baidu / AMap / Tencent implementations call to(datum, lat, lon) before drawing and from(datum, lat, lon) when
+ * they read the map. Outside mainland China (Hong Kong, Macau, Taiwan, abroad) the coordinates are left as they are.
+ * Set mxn.config.chinaDatum = false when your data is already in the map's datum.
+ *   mxn.util.china.to('gcj02', 39.9087, 116.3975) -> {lat, lon} in GCJ-02;  from('bd09', lat, lon) -> WGS-84
+ */
+mxn.util.china = (function () {
+	var A = 6378245.0, EE = 0.00669342162296594323, PI = Math.PI, XPI = PI * 3000 / 180;
+	// mainland China as rectangles [north, west, south, east], minus Taiwan, Vietnam's border area, Mongolia and Russia's Far East
+	var IN = [[49.2204, 79.4462, 42.8899, 96.33], [54.1415, 109.6872, 39.3742, 135.0002], [42.8899, 73.1246, 29.5297, 124.143255],
+		[29.5297, 82.9684, 26.7186, 97.0352], [29.5297, 97.0253, 20.414096, 124.367395], [20.414096, 107.975793, 17.871542, 111.744104]];
+	var OUT = [[25.398623, 119.921265, 21.785006, 122.497559], [22.284, 101.8652, 20.0988, 106.665], [21.5422, 106.4525, 20.4878, 108.051],
+		[55.8175, 109.0323, 50.3257, 119.127], [55.8175, 127.4568, 49.5574, 137.0227], [44.8922, 131.2662, 42.5692, 137.0227],
+		[22.56, 113.82, 22.13, 114.45], [22.22, 113.52, 22.10, 113.61]];   // Hong Kong and Macau use WGS-84
+	var hit = function (list, lat, lon) { return list.some(function (r) { return lat <= r[0] && lat >= r[2] && lon >= r[1] && lon <= r[3]; }); };
+	var inside = function (lat, lon) { return hit(IN, lat, lon) && !hit(OUT, lat, lon); };
+	function tLat(x, y) {
+		var r = -100 + 2 * x + 3 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+		r += (20 * Math.sin(6 * x * PI) + 20 * Math.sin(2 * x * PI)) * 2 / 3;
+		r += (20 * Math.sin(y * PI) + 40 * Math.sin(y / 3 * PI)) * 2 / 3;
+		return r + (160 * Math.sin(y / 12 * PI) + 320 * Math.sin(y * PI / 30)) * 2 / 3;
+	}
+	function tLon(x, y) {
+		var r = 300 + x + 2 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+		r += (20 * Math.sin(6 * x * PI) + 20 * Math.sin(2 * x * PI)) * 2 / 3;
+		r += (20 * Math.sin(x * PI) + 40 * Math.sin(x / 3 * PI)) * 2 / 3;
+		return r + (150 * Math.sin(x / 12 * PI) + 300 * Math.sin(x / 30 * PI)) * 2 / 3;
+	}
+	function toGCJ(lat, lon) {
+		if (!inside(lat, lon)) { return { lat: lat, lon: lon }; }
+		var dLat = tLat(lon - 105, lat - 35), dLon = tLon(lon - 105, lat - 35), rad = lat / 180 * PI, m = Math.sin(rad);
+		m = 1 - EE * m * m;
+		var sm = Math.sqrt(m);
+		return { lat: lat + (dLat * 180) / ((A * (1 - EE)) / (m * sm) * PI), lon: lon + (dLon * 180) / (A / sm * Math.cos(rad) * PI) };
+	}
+	function fromGCJ(lat, lon) {
+		if (!inside(lat, lon)) { return { lat: lat, lon: lon }; }
+		var w = { lat: lat, lon: lon };
+		for (var i = 0; i < 4; i++) { var g = toGCJ(w.lat, w.lon); w.lat -= g.lat - lat; w.lon -= g.lon - lon; }
+		return w;
+	}
+	function gcjToBD(lat, lon) {
+		var z = Math.sqrt(lon * lon + lat * lat) + 0.00002 * Math.sin(lat * XPI), t = Math.atan2(lat, lon) + 0.000003 * Math.cos(lon * XPI);
+		return { lat: z * Math.sin(t) + 0.006, lon: z * Math.cos(t) + 0.0065 };
+	}
+	function bdToGCJ(lat, lon) {
+		var x = lon - 0.0065, y = lat - 0.006, z = Math.sqrt(x * x + y * y) - 0.00002 * Math.sin(y * XPI), t = Math.atan2(y, x) - 0.000003 * Math.cos(x * XPI);
+		return { lat: z * Math.sin(t), lon: z * Math.cos(t) };
+	}
+	var on = function () { return !(window.mxn && mxn.config && mxn.config.chinaDatum === false); };
+	return {
+		inside: inside,
+		toGCJ: toGCJ, fromGCJ: fromGCJ, gcjToBD: gcjToBD, bdToGCJ: bdToGCJ,
+		/** WGS-84 -> 'gcj02' | 'bd09' */
+		to: function (datum, lat, lon) {
+			if (!on()) { return { lat: lat, lon: lon }; }
+			if (datum === 'bd09') { if (!inside(lat, lon)) { return gcjToBD(lat, lon); } var g = toGCJ(lat, lon); return gcjToBD(g.lat, g.lon); }
+			return datum === 'gcj02' ? toGCJ(lat, lon) : { lat: lat, lon: lon };
+		},
+		/** 'gcj02' | 'bd09' -> WGS-84 */
+		from: function (datum, lat, lon) {
+			if (!on()) { return { lat: lat, lon: lon }; }
+			if (datum === 'bd09') { var g = bdToGCJ(lat, lon); return fromGCJ(g.lat, g.lon); }
+			return datum === 'gcj02' ? fromGCJ(lat, lon) : { lat: lat, lon: lon };
+		}
+	};
+})();
+
+/**
  * Helper class for converting between HTML and RGB integer color formats.
  * @constructor
  */
@@ -777,7 +847,10 @@ function assetUrl(asset, provider, version) {
 			url = mxn.config.vendorBase + local;
 		}
 	}
-	return url.replace(/\{key\}/g, encodeURIComponent(mxn.keys.get(provider.key && provider.key.name)))
+	// keys stored as "key:secret" (AMap's key + security code) put only the first part in the url
+	var key = mxn.keys.get(provider.key && provider.key.name) || '';
+	if (provider.key && provider.key.split && key.indexOf(provider.key.split) > 0) { key = key.slice(0, key.indexOf(provider.key.split)); }
+	return url.replace(/\{key\}/g, encodeURIComponent(key))
 		.replace(/\{lang\}/g, (navigator.language || 'en-US'))
 		.replace(/\{version\}/g, version);
 }
@@ -887,6 +960,9 @@ function loadProviderNow(spec, modules, options) {
 	}
 	var version = r.version;
 	var assets = r.entry.css.concat(r.entry.js);
+	// settings an SDK reads while it loads (AMap's security code)
+	var prepare = r.entry.prepare || r.provider.prepare;
+	if (prepare) { prepare(r); }
 	var chain = Promise.resolve();
 	// css in parallel, scripts in order (later scripts depend on earlier ones)
 	r.entry.css.forEach(function (a) { loadAsset(a, r.provider, version); });
@@ -915,7 +991,7 @@ mxn.loadImplementation = function (r, modules) {
 	modules = (modules || []).slice();
 	// the commands module draws its graphics in a data layer: load data first
 	if (modules.indexOf('commands') >= 0) {
-		['data', 'geocoder', 'directions'].forEach(function (m) { if (modules.indexOf(m) < 0) { modules.push(m); } });
+		['data', 'geocoder', 'directions', '3d'].forEach(function (m) { if (modules.indexOf(m) < 0) { modules.push(m); } });
 	}
 	modules.sort(function (a, b) { return (a === 'data' ? -1 : 0) - (b === 'data' ? -1 : 0); });
 	if (!mxn.Mapstraction) { files.push('mxn.core.js'); }

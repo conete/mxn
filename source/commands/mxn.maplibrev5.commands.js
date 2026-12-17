@@ -20,17 +20,7 @@ Mapstraction: {
 	set3D: function (on) {
 		var map = this.maps[this.api];
 		map.easeTo({ pitch: on ? 60 : 0, bearing: on ? map.getBearing() || -20 : 0, duration: 600 });
-		var style = map.getStyle();
-		var hasBuildings = style && style.sources && Object.keys(style.sources).some(function (k) { return style.sources[k].type === 'vector'; });
-		if (on && hasBuildings && !map.getLayer('mxn-3d-buildings')) {
-			var src = Object.keys(style.sources).filter(function (k) { return style.sources[k].type === 'vector'; })[0];
-			try {
-				map.addLayer({ id: 'mxn-3d-buildings', source: src, 'source-layer': 'building', type: 'fill-extrusion', minzoom: 14,
-					paint: { 'fill-extrusion-color': '#c8c2b8', 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['get', 'height'], 10],
-						'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], ['get', 'min_height'], 0], 'fill-extrusion-opacity': 0.85 } });
-			} catch (e) { /* style has no building layer */ }
-		}
-		if (!on && map.getLayer('mxn-3d-buildings')) { map.removeLayer('mxn-3d-buildings'); }
+		this.providerHook('set3DBuildings', [on, {}], false);   // 3D module: the style's buildings, or extruded OpenMapTiles buildings
 		return true;
 	},
 

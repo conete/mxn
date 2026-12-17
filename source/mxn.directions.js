@@ -237,6 +237,8 @@ var R = {
 
 mxn.services = mxn.services || {};
 mxn.services.route = R;
+/** builds the route result shape from [[lon, lat]] points (used by the SDK-based routers in route/) */
+mxn.services.routeResult = result;
 mxn.services.decodeFlexiblePolyline = decodeFlexible;
 
 /**

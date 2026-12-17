@@ -16,6 +16,8 @@ var init = function () {
 		this.properties.center = new mxn.LatLonPoint(this.properties.center[0], this.properties.center[1]);
 	}
 	this.invoker.go('init', [this.currentElement, this.api, this.properties]);
+	// optional per-provider step after the map exists (e.g. Tianditu's label layer over its base tiles)
+	this.providerHook('afterInit', [], null);
 
 	/*if (this.maps[this.api] === null || typeof(this.maps[this.api]) === "undefined") {
 		throw new Error('Initialisation error; ' + this.api + ' has not created a map object');
@@ -1077,6 +1079,32 @@ Mapstraction.prototype.addOverviewControls = function (zoomOffset) {
  * @param {mxn.Marker} marker The marker to add
  * @param {boolean} old If true, doesn't add this marker to the markers array. Used by the "swap" method
  */
+/**
+ * Opens an info bubble with html at a point -- used by the data layers for feature popups. Providers without a
+ * map-level bubble get a transparent marker that carries it.
+ * @param {mxn.LatLonPoint} point
+ * @param {string} content html
+ */
+Mapstraction.prototype.openBubble = function(point, content) {
+	if (this.invoker.has('openBubble')) {
+		return this.invoker.go('openBubble', [point, content]);
+	}
+	if (this._bubbleMarker) { this.removeMarker(this._bubbleMarker); }
+	var m = this._bubbleMarker = new mxn.Marker(point);
+	m.setIcon('data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', [1, 1], [0, 0]);
+	m.setInfoBubble(content);
+	this.addMarker(m);
+	m.openBubble();
+};
+
+/** closes the bubble opened by openBubble */
+Mapstraction.prototype.closeBubble = function() {
+	if (this.invoker.has('closeBubble')) {
+		return this.invoker.go('closeBubble', []);
+	}
+	if (this._bubbleMarker) { this._bubbleMarker.closeBubble(); }
+};
+
 Mapstraction.prototype.addMarker = function(marker, old) {
 	marker.mapstraction = this;
 	marker.api = this.api;

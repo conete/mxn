@@ -1,539 +1,244 @@
-(function(){
+/*
+ * mxn.3d.js -- 3D on every map that can show it, and a CesiumJS globe for the ones that cannot.
+ *
+ *   map.toggle3D(true)                          2D <-> 3D view (commands module): ArcGIS SceneView, tilted GL maps,
+ *                                               Cesium, Google photorealistic 3D, Baidu / AMap / Tencent / 2GIS tilt ...
+ *   map.setCamera({ lat, lon, zoom, heading, pitch, duration })      map.getCamera()
+ *   map.setTerrain(true, { exaggeration })      elevation: ArcGIS world elevation, MapLibre / Azure terrain tiles, Cesium ...
+ *   map.setBuildings(true)                      3D buildings: the vendor's own, OpenFreeMap / OpenMapTiles extrusions,
+ *                                               Esri's OpenStreetMap 3D Buildings scene layer ...
+ *   map.capabilities3D()                        { view, terrain, buildings, extrude, symbols3D, tiles3d, scene, model, globe }
+ *   map.addData({ type: '3dtiles', url })       OGC 3D Tiles (Cesium, ArcGIS, Tencent)
+ *   map.addData({ type: 'scene', url })         OGC I3S scene layers / ArcGIS SceneServer (ArcGIS, Cesium)
+ *   map.addData({ type: 'model', url, lat, lon, altitude, heading, scale })   glTF / GLB models
+ *   layer.extrude('floors', { scale: 3 })       extruded polygons, points as columns (every 3D map, data module)
+ *   layer.setSymbol3D('cylinder', { height: 'mag', scale: 20000, radius: 30000 })
+ *
+ * Provider hooks (3D/mxn.<impl>.3d.js, all optional): caps3D, setCamera3D, getCamera3D, set3DTerrain, set3DBuildings,
+ * dataNative3D / dataVisible3D / dataOpacity3D / dataRemove3D / dataZoomTo3D (3D layers).
+ *
+ * The globe: Leaflet, OpenLayers and the small tile engines have no 3D renderer (OpenLayers' own 3D add-on,
+ * ol-cesium, ships only as ES modules that need a bundler). There toggle3D(true) opens a CesiumJS map on top of the
+ * 2D one with the same basemap, camera and data layers -- what ol-cesium does -- and toggle3D(false) returns to the
+ * 2D map where the globe's camera left off. 3D layers added to such a map open the globe by themselves.
+ */
+(function () {
 
-	function extend(subclass, superclass) {
-	   	function Dummy() {}
-	   	Dummy.prototype = superclass.prototype;
-	   	subclass.prototype = new Dummy();
-	   	subclass.prototype.constructor = subclass;
-	   	subclass.superclass = superclass;
-	   	subclass.superproto = superclass.prototype;
+'use strict';
+
+var MS = mxn.Mapstraction.prototype;
+
+function hook(ms, name, args, fallback) { return ms.providerHook(name, args || [], fallback); }
+function unsupported(ms, what) { return mxn.ProviderError(what + ' is not supported by ' + ms.api, 'unsupported'); }
+
+/**
+ * Maps drawn in 3D by the CesiumJS globe (Leaflet, OpenLayers): a Promise for the globe Mapstraction when it is open,
+ * opening, or `open` asks for it; null for maps with their own 3D (the call goes to the provider) or when it is closed.
+ */
+function globeFor(ms, open) {
+	if (ms.globe3D) { return Promise.resolve(ms.globe3D); }
+	if (ms._globeOpening) { return ms._globeOpening; }
+	var c = hook(ms, 'caps3D', [], null);
+	if (open && c && c.globe) { ms.is3D = true; return mxn.globe3D.open(ms); }
+	return null;
+}
+
+/** what this map can do in 3D */
+MS.capabilities3D = function () {
+	var caps = hook(this, 'caps3D', [], null);
+	if (caps) { return caps; }
+	var tilt = this.invoker.has('setPitch') || this.invoker.has('set3D');
+	return { view: tilt, terrain: false, buildings: false, extrude: false, symbols3D: false, tiles3d: false, scene: false, model: false,
+		globe: !tilt && mxn.config.globe3D !== false };
+};
+
+/** camera: { lat, lon, zoom, heading (deg from north), pitch (0 = top-down), duration (ms) } -- any subset */
+MS.setCamera = function (cam) {
+	cam = cam || {};
+	var g = globeFor(this, cam.pitch > 0);
+	if (g) { return g.then(function (gm) { return gm.setCamera(cam); }); }
+	if (hook(this, 'setCamera3D', [cam], false)) { return this.getCamera(); }
+	if (typeof cam.lat === 'number' && typeof cam.lon === 'number') {
+		var p = new mxn.LatLonPoint(cam.lat, cam.lon);
+		if (typeof cam.zoom === 'number') { this.setCenterAndZoom(p, cam.zoom); } else { this.setCenter(p); }
 	}
-	
-	/**
-	 * Mapstraction3D instantiates an interactive map with some API choice into the HTML element given
-	 * @param {String} element The HTML element to replace with an interactive map
-	 * @param {String} api The API to use, one of 'google', 'yahoo', 'microsoft', 'openstreetmap', 'multimap', 'map24', 'openlayers', 'mapquest'. If omitted, first loaded provider implementation is used.
-	 * @param {Bool} debug optional parameter to turn on debug support - this uses alert panels for unsupported actions
-	 * @extends mxn.Mapstraction
-	 * @constructor
-	 */
-	mxn.Mapstraction3D = function (element, api,debug){
-		mxn.Mapstraction3D.superclass.call(this, element,api,debug);
-		mxn.addEvents(this, [
-			'markerChanged',	// Marker is changed {marker: Marker}
-			'polylineChanged',	// Polyline is changed {polyline: Polyline}
-			'markerSelected',	// Marker is selected
-			'polylineSelected',	// Polyline is selected
-			'markerUnselected', // Marker is unselected
-			'polylineUnselected'// Polyline is unselected
-		]);
+	else if (typeof cam.zoom === 'number') { this.setZoom(cam.zoom); }
+	if (typeof cam.heading === 'number' && this.invoker.has('setBearing')) { this.rotateTo(cam.heading); }
+	if (typeof cam.pitch === 'number' && this.invoker.has('setPitch')) {
+		if (cam.pitch > 0 && this.invoker.has('set3D') && !this.is3D) { this.toggle3D(true); }
+		this.setPitch(cam.pitch);
+	}
+	return this.getCamera();
+};
 
-		var scripts = document.getElementsByTagName('script');
-		for (var i = 0; i < scripts.length; i++) {
-			var match = scripts[i].src.replace(/%20/g , '').match(/^(.*?)(mxn|idelabmapstraction)\.js/);
-			if (match !== null) {
-				this.src = match[1];
-				break;
-		   }
+MS.getCamera = function () {
+	if (this.globe3D) { return this.globe3D.getCamera(); }
+	var c = this.getCenter();
+	var cam = { lat: c.lat, lon: c.lon, zoom: this.getZoom(), heading: this.getBearing ? this.getBearing() : 0, pitch: this.getPitch ? this.getPitch() : 0 };
+	return mxn.util.merge(cam, hook(this, 'getCamera3D', [], {}) || {});
+};
+
+/** terrain on / off ({ exaggeration: 1.5, source: url of Terrarium / Mapbox RGB elevation tiles }) */
+MS.setTerrain = function (on, opts) {
+	on = on !== false;
+	var g = globeFor(this, on);
+	if (g) { return g.then(function (gm) { return gm.setTerrain(on, opts); }); }
+	if (!on && !this.is3D) { return false; }
+	if (on && !this.is3D && this.invoker.has('set3D')) { this.toggle3D(true); }
+	if (hook(this, 'set3DTerrain', [on, opts || {}], false) === false) { throw unsupported(this, 'Terrain'); }
+	this.terrain3D = on;
+	return on;
+};
+
+/** 3D buildings on / off */
+MS.setBuildings = function (on, opts) {
+	on = on !== false;
+	var g = globeFor(this, on);
+	if (g) { return g.then(function (gm) { return gm.setBuildings(on, opts); }); }
+	if (on && !this.is3D && this.invoker.has('set3D')) { this.toggle3D(true); }
+	if (hook(this, 'set3DBuildings', [on, opts || {}], false) === false) {
+		throw unsupported(this, '3D buildings');
+	}
+	this.buildings3D = on;
+	return on;
+};
+
+/** a glTF / GLB model: map.addModel({ url, lat, lon, altitude, heading, scale, name }) */
+MS.addModel = function (o) {
+	return this.addData(mxn.util.merge({ type: 'model' }, o || {}));
+};
+
+// ------------------------------------------------------------------------------------------------- the globe
+
+/** default elevation source for the GL maps: AWS Terrain Tiles (Terrarium encoding, public dataset, no key) */
+mxn.terrain3D = {
+	terrarium: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+	attribution: 'Terrain: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen Terrain Tiles</a> (SRTM, GMTED, NED, ETOPO1 ...)'
+};
+
+/**
+ * Opens / closes a CesiumJS globe over a 2D map: same basemap, camera and data layers. Used by the maps without a 3D
+ * renderer (3D/mxn.leafletv1.3d.js, 3D/mxn.openlayersv10.3d.js). Returns a Promise for the globe Mapstraction.
+ */
+mxn.globe3D = {
+	open: function (ms) {
+		if (ms.globe3D) { return Promise.resolve(ms.globe3D); }
+		if (ms._globeOpening) { return ms._globeOpening; }
+		var host = ms.currentElement;
+		if (window.getComputedStyle && getComputedStyle(host).position === 'static') { host.style.position = 'relative'; }
+		var el = document.createElement('div');
+		el.className = 'mxn-globe3d';
+		el.id = (host.id || 'mxn') + '-globe3d';
+		el.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0;z-index:900;background:#000';
+		host.appendChild(el);
+		var c = ms.getCenter(), z = ms.getZoom();
+		ms._globeOpening = mxn.load('cesium', { modules: ['data', 'commands', '3d'] }).then(function (r) {
+			var g = new mxn.Mapstraction(el, r[0].apiId, { center: c, zoom: z });
+			g.globeOf = ms;
+			g.click.addHandler(function (n, src, a) { ms.click.fire(a); });   // map clicks reach the 2D map's handlers
+			var base = ms.currentMap && ms.currentMap.name;
+			if (base && typeof base === 'string' && mxn.Basemaps.tile(base)) { try { g.setBasemap(base); } catch (e) { /* keep Cesium's default */ } }
+			ms.globe3D = g;
+			(ms.dataLayers || []).forEach(function (l) { mxn.globe3D.copyLayer(l, g); });
+			ms._globeOpening = null;
+			g.toggle3D(true);
+			g.setPitch(55);
+			return g;
+		}, function (e) { el.remove(); ms._globeOpening = null; throw e; });
+		return ms._globeOpening;
+	},
+
+	close: function (ms) {
+		var g = ms.globe3D;
+		if (!g) { return false; }
+		var c = g.getCenter(), z = g.getZoom();
+		ms.globe3D = null;
+		var el = g.currentElement;
+		try { g.maps[g.api].destroy(); } catch (e) { /* already gone */ }
+		if (el && el.parentNode) { el.parentNode.removeChild(el); }
+		ms.setCenterAndZoom(c, Math.max(1, Math.round(z)));
+		return true;
+	},
+
+	/** a 2D map's data layer on the globe: client-side features as GeoJSON (same style, labels, classes, filter, selection), server layers by their options */
+	copyLayer: function (l, g) {
+		if (l.options.internal) { return null; }
+		var ms = l.map;
+		if (ms.dataLayerRemoved && !ms._globeRemoveHook) {
+			ms._globeRemoveHook = true;
+			ms.dataLayerRemoved.addHandler(function (n, src, args) {
+				var gl = ms.globe3D, rm = args && args.layer;
+				if (!gl || !rm) { return; }
+				(gl.dataLayers || []).slice().forEach(function (c) { if (c.globeSource === rm) { c.remove(); } });
+			});
 		}
-		/**
-		 * POINT FEATURE
-		 */
-		this.POINT = "point";
-		/**
-		 * LINESTRING FEATURE
-		 */
-		this.LINESTRING = "linestring";
-		/**
-		 *POLYGON FEATURE
-		 */
-		this.POLYGON = "polygon";
-		/**
-		 * ALLOWED FEATURES ARRAY
-		 */
-		this.ALLOWED_FEATURES = [this.POINT,this.LINESTRING,this.POLYGON];
-	};
-	var Mxn3D = mxn.Mapstraction3D; 
-	extend(mxn.Mapstraction3D,mxn.Mapstraction);
-
-	mxn.addProxyMethods(mxn.Mapstraction3D, [ 
-                                   
-    'getPitch',
-    
-    'setPitch',
-    
-    'getHeading',
-    
-    'setHeading',
-    
-    'getFieldOfView',
-    
-    'setFieldOfView',
-    
-    'getVerticalExaggeration',
-    
-    'setVerticalExaggeration',
-    
-    'isStereoMode',
-    
-    'setStereoMode',
-    
-    'getAltitude',
-    
-    'setAltitude',
-    
-    'setCenterAndAltitude',
-    
-    'addSphere',
-    
-    'removeSphere',
-    
-    'addCylinder',
-    
-    'removeCylinder',
-    
-    'addPolyline3D',
-    
-    'removePolyline3D',
-    
-    'addColladaModel',
-    
-    'removeColladaModel',
-    
-    'addMovable3DModel',
-    
-    'removeMovable3DModel'
-
-]);
-	
-	
-	//////////////////////////////
-	//
-	//   LatLonPoint3D
-	//
-	/////////////////////////////
-
-	/**
-	 * LatLonPoint3D is a point containing a latitude, longitude and an altitude with helper methods
-	 * @name mxn.LatLonPoint3D
-	 * @constructor
-	 * @param {double} lat is the latitude
-	 * @param {double} lon is the longitude
-	 * @param {double} alt is the altitude
-	 * @exports LatLonPoint3D as mxn.LatLonPoint3D
-	 */
-	var LatLonPoint3D = mxn.LatLonPoint3D = function(lat, lon, alt) {
-		// TODO error if undefined?
-		//  if (lat == undefined) alert('undefined lat');
-		//  if (lon == undefined) alert('undefined lon');
-		this.lat = lat;
-		this.lon = lon;
-		this.lng = lon; // lets be lon/lng agnostic
-		this.alt = alt;
-		
-		this.invoker = new mxn.Invoker(this, 'LatLonPoint3D');		
-	};
-
-	mxn.addProxyMethods(LatLonPoint3D, [ 
-		'fromProprietary', 'toProprietary'
-	], true);
-
-	/**
-	 * toString returns a string represntation of a point
-	 * @returns a string like '51.23, -0.123, 1000'
-	 * @type String
-	 */
-	LatLonPoint3D.prototype.toString = function() {
-		return this.lat + ', ' + this.lon + ', ' + this.alt;
-	};
-
-	/**
-	 * distance returns the distance in kilometers between two points
-	 * @param {LatLonPoint} otherPoint The other point to measure the distance from to this one
-	 * @returns the distance between the points in kilometers
-	 * @type double
-	 */
-	LatLonPoint3D.prototype.distance = function(otherPoint) {
-		// Uses Haversine formula from http://www.movable-type.co.uk   // MODIFY!!!!!!!!!!!!!
-		var rads = Math.PI / 180;
-		var diffLat = (this.lat-otherPoint.lat) * rads;
-		var diffLon = (this.lon-otherPoint.lon) * rads; 
-		var a = Math.sin(diffLat / 2) * Math.sin(diffLat / 2) +
-			Math.cos(this.lat*rads) * Math.cos(otherPoint.lat*rads) * 
-			Math.sin(diffLon/2) * Math.sin(diffLon/2); 
-		return 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)) * 6371; // Earth's mean radius in km
-	};
-
-	/**
-	 * equals tests if this point is the same as some other one
-	 * @param {LatLonPoint3D} otherPoint The other point to test with
-	 * @returns true or false
-	 * @type boolean
-	 */
-	LatLonPoint3D.prototype.equals = function(otherPoint) {
-		return this.lat == otherPoint.lat && this.lon == otherPoint.lon && this.alt == otherPoint.alt;
-	};
-
-	/**
-	 * Returns latitude conversion based on current projection
-	 * @returns {Float} conversion
-	 */
-	LatLonPoint3D.prototype.latConv = function() {
-		return this.distance(new LatLonPoint(this.lat + 0.1, this.lon))*10;
-	};
-
-	/**
-	 * Returns longitude conversion based on current projection
-	 * @returns {Float} conversion
-	 */
-	LatLonPoint3D.prototype.lonConv = function() {
-		return this.distance(new LatLonPoint(this.lat, this.lon + 0.1))*10;
-	};
-	
-	
-	
-	
-	/////////////
-	// Sphere ///
-	/////////////
-
-	/**
-	 * Instantiates a new Sphere.
-	 * @name mxn.Sphere
-	 * @constructor
-	 * @param {LatLonPoint3D} center of the sphere.
-	 * @param {double} radius.
-	 * @exports Sphere as mxn.Sphere
-	 */
-	var Sphere = mxn.Sphere = function(center,radius) {
-		this.api = null;
-		this.center = center;
-		this.radius = radius;
-		this.attributes = [];
-		this.onmap = false;
-		this.proprietary_sphere = false;
-		this.pllID = "mspll-"+new Date().getTime()+'-'+(Math.floor(Math.random()*Math.pow(2,16)));
-		this.invoker = new mxn.Invoker(this, 'Sphere', function(){return this.api;});
-	};
-
-	mxn.addProxyMethods(Sphere, [ 
-		'fromProprietary', 
-		'hide',
-		'show',
-		'toProprietary',
-		'update'
-	]);
-
-	/**
-	 * addData conviniently set a hash of options on a polyline
-	 */
-	Sphere.prototype.addData = function(options){
-		for(var sOpt in options) {
-			if(options.hasOwnProperty(sOpt)){
-				switch(sOpt) {
-					case 'color':
-						this.setColor(options.color);
-						break;
-					case 'width':
-						this.setWidth(options.width);
-						break;
-					case 'fillColor':
-						this.setFillColor(options.fillColor);
-						break;
-					case 'opacity':
-						this.setOpacity(options.opacity);
-						break;
-					default:
-						this.setAttribute(sOpt, options[sOpt]);
-						break;
-				}
-			}
+		var o = l.options, copy;
+		if (l.native) {
+			if (!mxn.policy.allows(g.api, l.type)) { return null; }
+			copy = g.addData(mxn.util.merge({}, o));
 		}
-	};
-
-	/**
-	 * in the form: #RRGGBB
-	 * Note map24 insists on upper case, so we convert it.
-	 */
-	mxn.Sphere.prototype.setColor = function(color){
-		if(color !== null){
-			this.color = (color.length==7 && color[0]=="#") ? color.toUpperCase() : color;
-		}else {this.color = null;}
-	};
-
-	/**
-	 * A float between 0.0 and 1.0
-	 * @param {Float} opacity
-	 */
-	Sphere.prototype.setOpacity = function(opacity){
-		this.opacity = opacity;
-	};
-
-	/**
-	 * Fill color for the sphere as HTML color value e.g. #RRGGBB
-	 * @param {String} sFillColor HTML color value #RRGGBB
-	 */
-	Sphere.prototype.setFillColor = function(sFillColor) {
-		this.fillColor = sFillColor;
-	};
-	
-	/**
-	 * Stroke width of the sphere
-	 * @param {Integer} width
-	 */
-	Sphere.prototype.setWidth = function(width){
-		this.width = width;
-	};
-
-	/**
-	 * setAttribute: set an arbitrary key/value pair on a Sphere
-	 * @arg(String) key
-	 * @arg value
-	 */
-	Sphere.prototype.setAttribute = function(key,value) {
-		this.attributes[key] = value;
-	};
-
-	/**
-	 * getAttribute: gets the value of "key"
-	 * @arg(String) key
-	 * @returns value
-	 */
-	Sphere.prototype.getAttribute = function(key) {
-		return this.attributes[key];
-	};
-	
-	
-	
-	///////////////
-	// Cylinder ///
-	///////////////
-
-	/**
-	 * Instantiates a new Cylinder.
-	 * @name mxn.Sphere
-	 * @constructor
-	 * @param {LatLonPoint3D} center of the Cylinder.
-	 * @param {double} radius.
-	 * @exports Sphere as mxn.Cylinder
-	 */
-	var Cylinder = mxn.Cylinder = function(center,radius,height) {
-		this.api = null;
-		this.center = center;
-		this.radius = radius;
-		this.height = height;
-		this.attributes = [];
-		this.onmap = false;
-		this.proprietary_cylinder = false;
-		this.pllID = "mspll-"+new Date().getTime()+'-'+(Math.floor(Math.random()*Math.pow(2,16)));
-		this.invoker = new mxn.Invoker(this, 'Cylinder', function(){return this.api;});
-	};
-
-	mxn.addProxyMethods(Cylinder, [ 
-		'fromProprietary', 
-		'hide',
-		'show',
-		'toProprietary',
-		'update'
-	]);
-
-	/**
-	 * addData conviniently set a hash of options on a Cylinder
-	 */
-	Cylinder.prototype.addData = function(options){
-		for(var sOpt in options) {
-			if(options.hasOwnProperty(sOpt)){
-				switch(sOpt) {
-					case 'color':
-						this.setColor(options.color);
-						break;
-					case 'width':
-						this.setWidth(options.width);
-						break;
-					case 'fillColor':
-						this.setFillColor(options.fillColor);
-						break;
-					case 'opacity':
-						this.setOpacity(options.opacity);
-						break;
-					default:
-						this.setAttribute(sOpt, options[sOpt]);
-						break;
-				}
-			}
+		else {
+			copy = g.addData({ type: 'geojson', name: l.name, data: l.features, style: mxn.util.merge({}, l.style), label: l.label, popup: l.popup, opacity: l.opacity });
+			// later changes on the 2D layer (style, extrude, classify, filter, selection, label, new features) follow on the globe
+			var sync = function () {
+				if (!copy.map || copy.map !== l.map.globe3D) { l.changed.removeHandler(sync); return; }
+				copy.style = mxn.util.merge({}, l.style);
+				copy.label = l.label; copy.popup = l.popup; copy.opacity = l.opacity; copy.visible = l.visible;
+				copy.classes = l.classes;
+				copy.filterFn = l.filterFn; copy.filterWhere = l.filterWhere;
+				copy.selection = l.selection;
+				copy.features = l.features;
+				copy.redraw();
+			};
+			l.changed.addHandler(sync);
+			sync();
+			// clicks on the globe count as clicks on the 2D layer (picking, selection, 3D editing)
+			copy.featureClick.addHandler(function (n, src, a) { l._clicked(a.feature, a.location); });
 		}
-	};
+		copy.globeSource = l;
+		return copy;
+	}
+};
 
-	/**
-	 * in the form: #RRGGBB
-	 * Note map24 insists on upper case, so we convert it.
-	 */
-	mxn.Cylinder.prototype.setColor = function(color){
-		if(color !== null){
-			this.color = (color.length==7 && color[0]=="#") ? color.toUpperCase() : color;
-		}else {this.color = null;}
-	};
-
-	/**
-	 * A float between 0.0 and 1.0
-	 * @param {Float} opacity
-	 */
-	Cylinder.prototype.setOpacity = function(opacity){
-		this.opacity = opacity;
-	};
-
-	/**
-	 * Fill color for the sphere as HTML color value e.g. #RRGGBB
-	 * @param {String} sFillColor HTML color value #RRGGBB
-	 */
-	Cylinder.prototype.setFillColor = function(sFillColor) {
-		this.fillColor = sFillColor;
-	};
-	
-	/**
-	 * Stroke width of the Cylinder
-	 * @param {Integer} width
-	 */
-	Cylinder.prototype.setWidth = function(width){
-		this.width = width;
-	};
-
-	/**
-	 * setAttribute: set an arbitrary key/value pair on a Cylinder
-	 * @arg(String) key
-	 * @arg value
-	 */
-	Cylinder.prototype.setAttribute = function(key,value) {
-		this.attributes[key] = value;
-	};
-
-	/**
-	 * getAttribute: gets the value of "key"
-	 * @arg(String) key
-	 * @returns value
-	 */
-	Cylinder.prototype.getAttribute = function(key) {
-		return this.attributes[key];
-	};
-	
-	
-	
-	/**
-	 * Instantiates a new three-dimensional Polygon.
-	 * @name mxn.Polyline3D
-	 * @constructor
-	 * @param {Point[]} points Points that make up the Polygon.
-	 * @exports Polyline3D as mxn.Polyline3D
-	 */
-	var Polyline3D = mxn.Polyline3D = function(points,min_altitude,max_altitude) {
-		this.api = null;
-		this.points = points;
-		this.min_altitude = min_altitude;
-		this.max_altitude = max_altitude;
-		this.attributes = [];
-		this.onmap = false;
-		this.proprietary_polyline3D = false;
-		this.pllID = "mspll-"+new Date().getTime()+'-'+(Math.floor(Math.random()*Math.pow(2,16)));
-		this.invoker = new mxn.Invoker(this, 'Polyline3D', function(){return this.api;});
-	};
-
-	mxn.addProxyMethods(Polyline3D, [ 
-		'fromProprietary', 
-		'hide',
-		'show',
-		'toProprietary',
-		'update'
-	]);
-
-	/**
-	 * addData conviniently set a hash of options on a Polyline3D
-	 */
-	Polyline3D.prototype.addData = function(options){
-		for(var sOpt in options) {
-			if(options.hasOwnProperty(sOpt)){
-				switch(sOpt) {
-					case 'color':
-						this.setColor(options.color);
-						break;
-					case 'width':
-						this.setWidth(options.width);
-						break;
-					case 'opacity':
-						this.setOpacity(options.opacity);
-						break;
-					case 'closed':
-						this.setClosed(options.closed);
-						break;
-					case 'fillColor':
-						this.setFillColor(options.fillColor);
-						break;
-					default:
-						this.setAttribute(sOpt, options[sOpt]);
-						break;
-				}
-			}
+/** for engines without 3D: the hooks that route 3D calls to the globe */
+mxn.globe3D.hooks = {
+	caps3D: function () {
+		return { view: true, terrain: true, buildings: !!mxn.keys.get('cesium'), extrude: true, symbols3D: true, tiles3d: true, scene: true, model: true, globe: true };
+	},
+	set3D: function (on) {
+		var ms = this;
+		if (on) {
+			mxn.globe3D.open(ms)['catch'](function (e) { if (window.console) { console.warn('mxn: the 3D globe could not open: ' + e.message); } });
 		}
-	};
+		else { mxn.globe3D.close(ms); }
+		return true;
+	},
+	/** 3D layers on a 2D map open the globe and live there */
+	dataNative3D: function (layer) {
+		var ms = this;
+		return mxn.globe3D.open(ms).then(function (g) {
+			var copy = g.addData(mxn.util.merge({}, layer.options));
+			layer.globeCopy = copy;
+			return copy.ready;
+		});
+	},
+	dataVisible3D: function (layer, on) { if (layer.globeCopy) { if (on) { layer.globeCopy.show(); } else { layer.globeCopy.hide(); } } },
+	dataOpacity3D: function (layer, op) { if (layer.globeCopy) { layer.globeCopy.setOpacity(op); } },
+	dataRemove3D: function (layer) { if (layer.globeCopy) { layer.globeCopy.remove(); layer.globeCopy = null; } },
+	dataZoomTo3D: function (layer) { if (layer.globeCopy) { layer.globeCopy.zoomTo(); } }
+};
 
-	/**
-	 * in the form: #RRGGBB
-	 * Note map24 insists on upper case, so we convert it.
-	 */
-	mxn.Polyline3D.prototype.setColor = function(color){
-		if(color !== null){
-			this.color = (color.length==7 && color[0]=="#") ? color.toUpperCase() : color;
-		}else {this.color = null;}
+// 2D data layers added while the globe is open appear on it too
+var addData = MS.addData;
+if (addData) {
+	MS.addData = function (o) {
+		var l = addData.apply(this, arguments);
+		var g = this.globe3D;
+		if (g && l && !l.native3D && !(o && o.internal)) {
+			l.ready.then(function () { if (g === l.map.globe3D) { l.globeCopy2D = mxn.globe3D.copyLayer(l, g); } })['catch'](function () { });
+		}
+		return l;
 	};
+}
 
-	/**
-	 * Stroke width of the Polyline3D
-	 * @param {Integer} width
-	 */
-	Polyline3D.prototype.setWidth = function(width){
-		this.width = width;
-	};
-
-	/**
-	 * Marks the Polyline3D as a closed polygon
-	 * @param {Boolean} bClosed
-	 */
-	Polyline3D.prototype.setClosed = function(bClosed){
-		this.closed = bClosed;
-	};
-	
-	/**
-	 * A float between 0.0 and 1.0
-	 * @param {Float} opacity
-	 */
-	Polyline3D.prototype.setOpacity = function(opacity){
-		this.opacity = opacity;
-	};
-
-	/**
-	 * Fill color for a closed Polyline3D as HTML color value e.g. #RRGGBB
-	 * @param {String} sFillColor HTML color value #RRGGBB
-	 */
-	Polyline3D.prototype.setFillColor = function(sFillColor) {
-		this.fillColor = sFillColor;
-	};
-
-
-	/**
-	 * setAttribute: set an arbitrary key/value pair on a Polyline3D
-	 * @arg(String) key
-	 * @arg value
-	 */
-	Polyline3D.prototype.setAttribute = function(key,value) {
-		this.attributes[key] = value;
-	};
-
-	/**
-	 * getAttribute: gets the value of "key"
-	 * @arg(String) key
-	 * @returns value
-	 */
-	Polyline3D.prototype.getAttribute = function(key) {
-		return this.attributes[key];
-	};		
-	
 })();

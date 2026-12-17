@@ -110,6 +110,18 @@ Mapstraction: {
 			if (window.console) { console.error('ArcGIS view failed to load', err); }
 		});
 
+		this.providerHook('esriWireView', [mv, zoom]);
+
+		if (properties && properties.controls) {
+			this.addControls(properties.controls);
+		}
+	},
+
+	/** pan / zoom / click events of a view (called again when toggle3D swaps MapView <-> SceneView) */
+	esriWireView: function (mv, zoom) {
+		var me = this, E = mxn.esri;
+		(this.esriViewWatchers || []).forEach(function (w) { if (w && w.remove) { w.remove(); } });
+		this.esriViewWatchers = [];
 		var lastZoom = zoom;
 		var onStationary = function (stationary) {
 			if (!stationary) { return; }
@@ -117,10 +129,10 @@ Mapstraction: {
 			if (v.zoom !== lastZoom) { lastZoom = v.zoom; me.changeZoom.fire(); }
 			me.endPan.fire();
 		};
-		if (E.reactiveUtils) { this.esriWatchers.push(E.reactiveUtils.watch(function () { return mv.stationary; }, onStationary)); }
-		else if (mv.watch) { this.esriWatchers.push(mv.watch('stationary', onStationary)); }
+		if (E.reactiveUtils) { this.esriViewWatchers.push(E.reactiveUtils.watch(function () { return mv.stationary; }, onStationary)); }
+		else if (mv.watch) { this.esriViewWatchers.push(mv.watch('stationary', onStationary)); }
 
-		mv.on('click', function (evt) {
+		this.esriViewWatchers.push(mv.on('click', function (evt) {
 			mv.hitTest(evt, { include: [me.graphics] }).then(function (res) {
 				var hit = res.results && res.results.length && res.results[0].graphic;
 				if (hit && hit.mxnMarker) {
@@ -133,12 +145,9 @@ Mapstraction: {
 				}
 			});
 			var p = evt.mapPoint;
-			me.click.fire({ location: new mxn.LatLonPoint(p.latitude, p.longitude) });
-		});
+			if (p) { me.click.fire({ location: new mxn.LatLonPoint(p.latitude, p.longitude) }); }
+		}));
 
-		if (properties && properties.controls) {
-			this.addControls(properties.controls);
-		}
 	},
 
 	getVersion: function () {

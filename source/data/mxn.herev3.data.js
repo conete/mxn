@@ -35,7 +35,14 @@ Mapstraction: {
 			// rings -> H.geo.Polygon (exterior + holes)
 			var poly = function (rings) { return new H.geo.Polygon(ls(rings[0]), rings.slice(1).map(ls)); };
 			var add = function (obj) { obj.setData(f); g.addObject(obj); };
+			var z = layer.heightFor(f);
+			// extruded polygons (HERE 3.1+ HARP engine: extrusion / elevation in metres, max 2047)
+			var ext = function (o) { if (z && z.height > 0) { o.extrusion = Math.min(2047, z.height); o.elevation = Math.min(2047, z.base); } return o; };
 			var point = function (c) {
+				if (z && z.height > 0) {
+					add(new H.map.Polygon(poly([mxn.geo.circle(c[1], c[0], z.radius || 30, 24)]), ext({ style: style })));
+					return;
+				}
 				var size = s.size || 12, key = [s.symbol, s.selected ? s.color : s.fillColor, size].join('|');
 				icons[key] = icons[key] || new H.map.Icon(mxn.symbols.svg(s.symbol || 'circle', s.selected ? s.color : s.fillColor, size), { anchor: { x: size / 2, y: size / 2 } });
 				add(new H.map.Marker({ lat: c[1], lng: c[0] }, { icon: icons[key] }));
@@ -45,8 +52,8 @@ Mapstraction: {
 				case 'MultiPoint': f.geometry.coordinates.forEach(point); break;
 				case 'LineString': add(new H.map.Polyline(ls(f.geometry.coordinates), { style: style })); break;
 				case 'MultiLineString': f.geometry.coordinates.forEach(function (c) { add(new H.map.Polyline(ls(c), { style: style })); }); break;
-				case 'Polygon': add(new H.map.Polygon(poly(f.geometry.coordinates), { style: style })); break;
-				case 'MultiPolygon': f.geometry.coordinates.forEach(function (p) { add(new H.map.Polygon(poly(p), { style: style })); }); break;
+				case 'Polygon': add(new H.map.Polygon(poly(f.geometry.coordinates), ext({ style: style }))); break;
+				case 'MultiPolygon': f.geometry.coordinates.forEach(function (p) { add(new H.map.Polygon(poly(p), ext({ style: style }))); }); break;
 			}
 			if (label && H.map.DomMarker) {
 				var c = mxn.geo.center(f.geometry);

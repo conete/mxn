@@ -19,7 +19,7 @@ Mapstraction: {
 
 	getBearing: function () {
 		var v = this.maps[this.api];
-		var r = v.type === '3d' ? v.camera.heading : -v.rotation;
+		var r = v.type === '3d' ? (v.camera ? v.camera.heading : 0) : -v.rotation;
 		return Math.round(((r % 360) + 360) % 360);
 	},
 
@@ -31,7 +31,7 @@ Mapstraction: {
 
 	getPitch: function () {
 		var v = this.maps[this.api];
-		return v.type === '3d' ? Math.round(v.camera.tilt) : 0;
+		return v.type === '3d' && v.camera ? Math.round(v.camera.tilt) : 0;
 	},
 
 	setPitch: function (deg) {
@@ -51,12 +51,24 @@ Mapstraction: {
 		var E = mxn.esri, v = this.maps[this.api];
 		if ((v.type === '3d') === on) { return true; }
 		var Ctor = on ? E.SceneView : E.MapView;
-		var opts = { container: v.container, map: this.esriMap, center: v.center, zoom: v.zoom };
+		var opts = { container: v.container, map: this.esriMap, center: v.center, zoom: Math.round(v.zoom) };
+		if (!on) { opts.constraints = { snapToZoom: true }; }
+		var widgets = this.esriWidgets || {};
+		Object.keys(widgets).forEach(function (k) { try { v.ui.remove(widgets[k]); widgets[k].destroy(); } catch (e) { /* gone */ } });
+		this.esriWidgets = {};
+		(this.dataLayers || []).forEach(function (l) { if (l._esriEditor) { try { l._esriEditor.destroy(); } catch (e) { /* gone */ } l._esriEditor = null; } });
 		v.container = null;
 		var nv = new Ctor(opts);
 		this.maps[this.api] = nv;
+		this.esriDataClick = null;   // the data-layer click handler belongs to the old view
 		var me = this;
-		nv.when(function () { if (on) { nv.goTo({ tilt: 55 }); } me.endPan.fire(); });
+		this.providerHook('esriWireView', [nv, opts.zoom]);
+		// client-side graphics switch between 2D and 3D symbols; feature layers get their 3D renderer
+		(this.dataLayers || []).forEach(function (l) {
+			if (l.native3D) { return; }
+			if (l.native) { me.providerHook('dataNativeUpdate', [l]); } else if (l.handle) { l.redraw(); }
+		});
+		nv.when(function () { if (on) { nv.goTo({ tilt: 55 }, { animate: false })['catch'](function () { }); } me.endPan.fire(); });
 		return true;
 	},
 

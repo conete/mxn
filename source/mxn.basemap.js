@@ -140,6 +140,73 @@ var BaseMapProviders = mxn.BaseMapProviders = {
 		}
 	},
 
+	// ---- national mapping agencies (free, no key unless noted) -- local maps that work on every raster engine
+	GSI: {
+		url: 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',
+		options: { label: 'GSI Standard (Japan)', minZoom: 5, maxZoom: 18,
+			attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a> (GSI Japan)' },
+		variants: {
+			Pale: { url: 'https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', options: { label: 'GSI Pale' } },
+			Photo: { url: 'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', options: { label: 'GSI Aerial photos', minZoom: 2 } },
+			Relief: { url: 'https://cyberjapandata.gsi.go.jp/xyz/relief/{z}/{x}/{y}.png', options: { label: 'GSI Shaded relief', maxZoom: 15 } }
+		}
+	},
+	Swisstopo: {
+		url: 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg',
+		options: { label: 'swisstopo National Map', maxZoom: 18, attribution: '&copy; <a href="https://www.swisstopo.admin.ch/" target="_blank" rel="noopener">swisstopo</a>' },
+		variants: {
+			Grey: { url: 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-grau/default/current/3857/{z}/{x}/{y}.jpeg', options: { label: 'swisstopo National Map (grey)' } },
+			Photo: { url: 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg', options: { label: 'SWISSIMAGE', maxZoom: 20 } }
+		}
+	},
+	IGN: {
+		url: 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/png&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
+		options: { label: 'Plan IGN v2 (France)', maxZoom: 19, attribution: '&copy; <a href="https://www.ign.fr/" target="_blank" rel="noopener">IGN</a> Géoplateforme' },
+		variants: {
+			Photo: { url: 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/jpeg&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}', options: { label: 'IGN Orthophotos', maxZoom: 20 } }
+		}
+	},
+	BasemapAT: {
+		url: 'https://mapsneu.wien.gv.at/basemap/geolandbasemap/normal/google3857/{z}/{y}/{x}.png',
+		options: { label: 'basemap.at (Austria)', maxZoom: 19, attribution: 'Datenquelle: <a href="https://www.basemap.at" target="_blank" rel="noopener">basemap.at</a>' },
+		variants: {
+			Grey: { url: 'https://mapsneu.wien.gv.at/basemap/bmapgrau/normal/google3857/{z}/{y}/{x}.png', options: { label: 'basemap.at grey' } },
+			Photo: { url: 'https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg', options: { label: 'basemap.at orthophoto', maxZoom: 20 } }
+		}
+	},
+	PDOK: {
+		url: 'https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{z}/{x}/{y}.png',
+		options: { label: 'BRT Achtergrondkaart (Netherlands)', minZoom: 6, maxZoom: 19, attribution: 'Kaartgegevens &copy; <a href="https://www.kadaster.nl" target="_blank" rel="noopener">Kadaster</a>' },
+		variants: {
+			Grey: { url: 'https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs/EPSG:3857/{z}/{x}/{y}.png', options: { label: 'BRT grey' } },
+			Photo: { url: 'https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg', options: { label: 'PDOK aerial photo', maxZoom: 19 } }
+		}
+	},
+	Kartverket: {
+		url: 'https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png',
+		options: { label: 'Kartverket Topo (Norway)', maxZoom: 18, attribution: '&copy; <a href="https://www.kartverket.no/" target="_blank" rel="noopener">Kartverket</a>' },
+		variants: {
+			Grey: { url: 'https://cache.kartverket.no/v1/wmts/1.0.0/topograatone/default/webmercator/{z}/{y}/{x}.png', options: { label: 'Kartverket grey' } }
+		}
+	},
+	USGS: {
+		url: 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}',
+		options: { label: 'USGS Topo', maxZoom: 16, attribution: 'USGS The National Map (public domain)' },
+		variants: {
+			Imagery: { url: 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}', options: { label: 'USGS Imagery' } },
+			Relief: { url: 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSShadedReliefOnly/MapServer/tile/{z}/{y}/{x}', options: { label: 'USGS Shaded relief' } }
+		}
+	},
+	Tianditu: {
+		url: 'https://t{s}.tianditu.gov.cn/vec_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=vec&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk={key}',
+		options: { label: 'Tianditu (China)', keyName: 'tianditu', subdomains: '01234567', maxZoom: 18, attribution: '&copy; <a href="https://www.tianditu.gov.cn/" target="_blank" rel="noopener">天地图</a>' },
+		variants: {
+			Img: { url: 'https://t{s}.tianditu.gov.cn/img_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=img&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk={key}', options: { label: 'Tianditu imagery' } },
+			Ter: { url: 'https://t{s}.tianditu.gov.cn/ter_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ter&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk={key}', options: { label: 'Tianditu terrain', maxZoom: 14 } },
+			Labels: { url: 'https://t{s}.tianditu.gov.cn/cva_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=cva&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk={key}', options: { label: 'Tianditu labels (overlay)' } }
+		}
+	},
+
 	OpenSeaMap: {
 		url: 'https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png',
 		options: { label: 'OpenSeaMap (overlay)', maxZoom: 18, attribution: 'Map data: &copy; <a href="http://www.openseamap.org">OpenSeaMap</a> contributors' }
@@ -184,7 +251,31 @@ mxn.Basemaps = {
 		'stamen-watercolor': 'mxn.BaseMapProviders.Stadia.StamenWatercolor',
 		'alidade-smooth': 'mxn.BaseMapProviders.Stadia.AlidadeSmooth',
 		'alidade-smooth-dark': 'mxn.BaseMapProviders.Stadia.AlidadeSmoothDark',
-		'osm-bright': 'mxn.BaseMapProviders.Stadia.OSMBright'
+		'osm-bright': 'mxn.BaseMapProviders.Stadia.OSMBright',
+		gsi: 'mxn.BaseMapProviders.GSI',
+		'gsi-pale': 'mxn.BaseMapProviders.GSI.Pale',
+		'gsi-photo': 'mxn.BaseMapProviders.GSI.Photo',
+		'gsi-relief': 'mxn.BaseMapProviders.GSI.Relief',
+		swisstopo: 'mxn.BaseMapProviders.Swisstopo',
+		'swisstopo-grey': 'mxn.BaseMapProviders.Swisstopo.Grey',
+		'swisstopo-photo': 'mxn.BaseMapProviders.Swisstopo.Photo',
+		ign: 'mxn.BaseMapProviders.IGN',
+		'ign-photo': 'mxn.BaseMapProviders.IGN.Photo',
+		basemapat: 'mxn.BaseMapProviders.BasemapAT',
+		'basemapat-grey': 'mxn.BaseMapProviders.BasemapAT.Grey',
+		'basemapat-photo': 'mxn.BaseMapProviders.BasemapAT.Photo',
+		pdok: 'mxn.BaseMapProviders.PDOK',
+		'pdok-grey': 'mxn.BaseMapProviders.PDOK.Grey',
+		'pdok-photo': 'mxn.BaseMapProviders.PDOK.Photo',
+		kartverket: 'mxn.BaseMapProviders.Kartverket',
+		'kartverket-grey': 'mxn.BaseMapProviders.Kartverket.Grey',
+		usgs: 'mxn.BaseMapProviders.USGS',
+		'usgs-imagery': 'mxn.BaseMapProviders.USGS.Imagery',
+		'usgs-relief': 'mxn.BaseMapProviders.USGS.Relief',
+		tianditu: 'mxn.BaseMapProviders.Tianditu',
+		'tianditu-img': 'mxn.BaseMapProviders.Tianditu.Img',
+		'tianditu-ter': 'mxn.BaseMapProviders.Tianditu.Ter',
+		'tianditu-labels': 'mxn.BaseMapProviders.Tianditu.Labels'
 	},
 
 	/** Esri-owned tiles: the 'esri' rule of mxn.policy (Esri basemaps on ArcGIS (esri) / Esri Leaflet only when strictLicensing). */

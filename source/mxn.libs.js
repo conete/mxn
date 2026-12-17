@@ -67,7 +67,7 @@ var providers = {
 		name: 'Leaflet', vendor: 'Leaflet (open source)', category: 'open', region: 'global',
 		homepage: 'https://leafletjs.com', license: 'BSD-2-Clause',
 		status: 'active', offline: 'bundle',
-		data: ['geojson', 'wfs', 'wms', 'xyz', 'overpass', 'csv', 'kml-text'],
+		data: ['geojson', 'wfs', 'wms', 'xyz', 'overpass', 'csv', 'kml-text', '3dtiles', 'scene', 'model'],
 		basemaps: ['osm', 'streets', 'topo', 'light', 'dark', 'satellite', 'hybrid', 'terrain', 'offline'],
 		latest: '1.9.4',
 		ids: { leafletv2: '2.0.0-beta.6', leafletv1: '1.9.4', leafletv0: '0.7.7' },
@@ -83,7 +83,7 @@ var providers = {
 		name: 'OpenLayers', vendor: 'OpenLayers (open source)', category: 'open', region: 'global',
 		homepage: 'https://openlayers.org', license: 'BSD-2-Clause',
 		status: 'active', offline: 'bundle',
-		data: ['geojson', 'wfs', 'wms', 'wmts', 'xyz', 'overpass', 'csv', 'kml', 'gpx', 'mvt'],
+		data: ['geojson', 'wfs', 'wms', 'wmts', 'xyz', 'overpass', 'csv', 'kml', 'gpx', 'mvt', '3dtiles', 'scene', 'model'],
 		basemaps: ['osm', 'streets', 'topo', 'light', 'dark', 'satellite', 'hybrid', 'terrain', 'offline'],
 		latest: '10.11.0',
 		ids: { openlayersv10: '10.11.0', openlayersv4: '4.6.5', openlayersv3: '3.20.1', openlayersv2: '2.13.1' },
@@ -211,7 +211,7 @@ var providers = {
 		terms: 'https://www.esri.com/en-us/legal/terms/full-master-agreement',
 		status: 'active', offline: 'selfhost',
 		key: { name: 'esri', label: 'ArcGIS API key (optional for the classic basemaps)', url: 'https://developers.arcgis.com/', required: false },
-		data: ['featureservice', 'mapservice', 'geojson', 'wfs', 'wms', 'wmts', 'kml', 'csv', 'xyz', 'overpass'],
+		data: ['featureservice', 'mapservice', 'geojson', 'wfs', 'wms', 'wmts', 'kml', 'csv', 'xyz', 'overpass', '3dtiles', 'scene', 'model'],
 		basemaps: ['streets', 'satellite', 'hybrid', 'topo', 'terrain', 'light', 'dark', 'oceans', 'osm', 'navigation', 'night'],
 		latest: '5.2',
 		ids: { arcgis: '5.2', esriv5: '5.2', esriv4: '4.34', esriv3: '3.46' },
@@ -249,7 +249,7 @@ var providers = {
 		status: 'active', offline: 'online',
 		statusNote: 'google.maps.Marker is deprecated (Feb 2024) but not scheduled for removal; mxn uses AdvancedMarkerElement when a Map ID is set.',
 		key: { name: 'google', label: 'API key', url: 'https://console.cloud.google.com/google/maps-apis/credentials', required: true },
-		data: ['geojson', 'kml', 'xyz', 'overpass', 'csv'],
+		data: ['geojson', 'kml', 'xyz', 'overpass', 'csv', 'model', '3dtiles'],
 		basemaps: ['streets', 'satellite', 'hybrid', 'terrain'],
 		latest: 'weekly',
 		ids: { googlev3: 'weekly', google: 'weekly' },
@@ -354,7 +354,7 @@ var providers = {
 		homepage: 'https://cesium.com/platform/cesiumjs/', license: 'Apache-2.0 (Cesium ion content has its own terms)',
 		status: 'active', offline: 'bundle',
 		key: { name: 'cesium', label: 'Cesium ion token (optional)', url: 'https://ion.cesium.com/tokens', required: false },
-		data: ['geojson', 'kml', 'czml', 'xyz', 'wms', 'overpass', 'csv'],
+		data: ['geojson', 'kml', 'czml', 'xyz', 'wms', 'overpass', 'csv', '3dtiles', 'scene', 'model'],
 		basemaps: ['osm', 'satellite', 'streets', 'offline'],
 		latest: '1.148.1',
 		versions: {
@@ -464,53 +464,173 @@ var providers = {
 		status: 'discontinued', eol: '2016-07-11', replacement: 'leaflet', offline: 'online', data: [],
 		statusNote: 'Direct tile access ended 2016-07-11.', latest: '7', ids: { openmq: '7', openmapquestv7: '7' }, versions: { '7': { impl: 'openmapquestv7', css: [], js: [] } }
 	},
-	yandex: {
-		name: 'Yandex Maps JS API', vendor: 'Yandex', category: 'regional', region: 'ru',
-		homepage: 'https://yandex.com/maps-api/docs/js-api/', license: 'Yandex Maps API terms',
-		status: 'active', offline: 'online',
-		statusNote: '2.1 is maintained; new features only go into v3 (ymaps3; needs an HTTP-Referer restricted key). mxn drives 2.1.',
-		key: { name: 'yandex', label: 'JavaScript API key', url: 'https://developer.tech.yandex.ru/', required: true },
-		data: ['geojson', 'overpass', 'csv'], basemaps: ['streets', 'satellite', 'hybrid'],
-		latest: '2.1', ids: { yandexv2: '2.1', yandexv1: '1' },
-		versions: {
-			'2.1': { impl: 'yandexv2', css: [], js: [{ url: 'https://api-maps.yandex.ru/2.1/?apikey={key}&lang=en_US' }] },
-			'3': { impl: 'yandexv3', status: 'planned', css: [], js: [{ url: 'https://api-maps.yandex.ru/v3/?apikey={key}&lang=en_US' }] },
-			'1': { impl: 'yandexv1', status: 'discontinued', css: [], js: [] }
-		}
-	},
+	// China: AMap and Tencent draw in GCJ-02, Baidu in BD-09; mxn converts from/to WGS-84 (mxn.util.china)
 	baidu: {
-		name: 'Baidu Maps JavaScript API GL', vendor: 'Baidu', category: 'regional', region: 'cn',
-		homepage: 'https://lbsyun.baidu.com/', license: 'Baidu LBS terms', status: 'active', implStatus: 'experimental', offline: 'online',
-		statusNote: 'Coordinates are BD-09 (offset from WGS-84); mainland China only.',
-		key: { name: 'baidu', label: 'AK', url: 'https://lbsyun.baidu.com/apiconsole/key', required: true },
-		data: ['geojson', 'csv'], basemaps: ['streets', 'satellite', 'hybrid'],
-		latest: 'gl-1.0',
+		name: 'Baidu Maps JavaScript API GL (百度地图)', vendor: 'Baidu', category: 'regional', region: 'cn',
+		homepage: 'https://lbsyun.baidu.com/faq/api?title=webapi', license: 'Baidu LBS terms', status: 'active', offline: 'online',
+		statusNote: 'The largest Chinese web map. Coordinates are BD-09: mxn converts WGS-84 for you. WebGL engine with tilt, rotation and 3D prisms.',
+		key: { name: 'baidu', label: 'AK (browser key)', url: 'https://lbsyun.baidu.com/apiconsole/key', required: true },
+		data: ['geojson', 'csv', 'xyz', 'wms', 'overpass'], basemaps: ['streets', 'satellite', 'hybrid', 'earth'],
+		latest: 'gl-1.0', ids: { baidugl: 'gl-1.0', baiduglv1: 'gl-1.0' },
+		overrides: function () { return { Mapstraction: { defaultView: function () { return { lat: 39.9087, lon: 116.3975, zoom: 11 }; } } }; },
 		versions: {
-			'gl-1.0': { impl: 'baidu', css: [], js: [{ url: 'https://api.map.baidu.com/api?type=webgl&v=1.0&ak={key}&callback={callback}', type: 'callback' }] },
+			'gl-1.0': { impl: 'baiduglv1', css: [], js: [{ url: 'https://api.map.baidu.com/api?type=webgl&v=1.0&ak={key}&callback={callback}', type: 'callback' }] },
 			'3.0': { impl: 'baidu', status: 'legacy', css: [], js: [{ url: 'https://api.map.baidu.com/api?v=3.0&ak={key}&callback={callback}', type: 'callback' }] }
 		}
 	},
 	amap: {
-		name: 'AMap (Gaode) JS API', vendor: 'Alibaba / AutoNavi', category: 'regional', region: 'cn', license: 'AMap terms',
-		homepage: 'https://lbs.amap.com/api/javascript-api-v2/summary', status: 'active', implStatus: 'planned', offline: 'online', data: [],
-		statusNote: 'GCJ-02 coordinates; needs key + security code.', latest: '2.0',
-		versions: { '2.0': { impl: 'amap', css: [], js: [{ url: 'https://webapi.amap.com/maps?v=2.0&key={key}' }] } }
+		name: 'AMap / Gaode JS API 2.0 (高德地图)', vendor: 'Alibaba / AutoNavi', category: 'regional', region: 'cn', license: 'AMap terms',
+		homepage: 'https://lbs.amap.com/api/javascript-api-v2/summary', status: 'active', offline: 'online',
+		statusNote: 'GCJ-02 coordinates (mxn converts WGS-84). Keys created since 2021 also need their security code: save the key as "key:securitycode".',
+		key: { name: 'amap', label: 'Web key (or key:securitycode)', url: 'https://console.amap.com/dev/key/app', required: true, split: ':' },
+		data: ['geojson', 'csv', 'xyz', 'wms', 'overpass'], basemaps: ['streets', 'satellite', 'hybrid', 'light', 'dark', 'grey'],
+		latest: '2.0', ids: { amapv2: '2.0', gaode: '2.0' },
+		prepare: function () {
+			var k = mxn.keys.get('amap') || '', i = k.indexOf(':');
+			if (i > 0) { window._AMapSecurityConfig = { securityJsCode: k.slice(i + 1) }; }
+		},
+		overrides: function () { return { Mapstraction: { defaultView: function () { return { lat: 39.9087, lon: 116.3975, zoom: 11 }; } } }; },
+		versions: { '2.0': { impl: 'amapv2', css: [], js: [{ url: 'https://webapi.amap.com/maps?v=2.0&key={key}&plugin=AMap.Scale,AMap.ToolBar,AMap.ControlBar,AMap.Geocoder,AMap.Driving,AMap.Walking,AMap.Riding&callback={callback}', type: 'callback' }] } }
+	},
+	tencent: {
+		name: 'Tencent Maps JavaScript API GL (腾讯地图)', vendor: 'Tencent', category: 'regional', region: 'cn', license: 'Tencent Location Service terms',
+		homepage: 'https://lbs.qq.com/webApi/javascriptGL/glGuide/glOverview', status: 'active', offline: 'online',
+		statusNote: 'GCJ-02 coordinates (mxn converts WGS-84). WebGL engine: tilt, rotation, extruded polygons, glTF models and 3D Tiles.',
+		key: { name: 'tencent', label: 'Key', url: 'https://lbs.qq.com/dev/console/application/mine', required: true },
+		data: ['geojson', 'csv', 'xyz', 'wms', 'overpass', 'model', '3dtiles'], basemaps: ['streets', 'satellite', 'hybrid'],
+		latest: '1.exp', ids: { tencentgl: '1.exp', tencentglv1: '1.exp', qq: '1.exp' },
+		overrides: function () { return { Mapstraction: { defaultView: function () { return { lat: 39.9087, lon: 116.3975, zoom: 11 }; } } }; },
+		versions: { '1.exp': { impl: 'tencentglv1', css: [], js: [{ url: 'https://map.qq.com/api/gljs?v=1.exp&key={key}&libraries=service,model' }] } }
 	},
 	tianditu: {
-		name: 'Tianditu (天地图) JS API', vendor: 'National Geomatics Center of China', category: 'regional', region: 'cn', license: 'Tianditu terms',
-		homepage: 'http://lbs.tianditu.gov.cn/', status: 'active', implStatus: 'planned', offline: 'online', data: [], latest: '4.0', versions: {}
+		name: 'Tianditu (天地图, National Platform for Common Geospatial Information Services)', vendor: 'National Geomatics Center of China', category: 'regional', region: 'cn',
+		homepage: 'https://www.tianditu.gov.cn/', license: 'Tianditu terms (free key; attribution required)', status: 'active', offline: 'online',
+		statusNote: 'China\'s official map, CGCS2000 (= WGS-84 for web maps, no offset). mxn shows its WMTS tiles with their annotation layer on Leaflet; the tile names (tianditu, tianditu-img, tianditu-ter) also work on OpenLayers, MapLibre and Cesium.',
+		key: { name: 'tianditu', label: 'tk (browser key)', url: 'https://console.tianditu.gov.cn/api/key', required: true },
+		data: ['geojson', 'csv', 'wms', 'wfs', 'xyz', 'overpass', '3dtiles', 'scene', 'model'], basemaps: ['tianditu', 'tianditu-img', 'tianditu-ter'],
+		latest: '1', ids: { tianditu4: '1' },
+		overrides: function () {
+			return { Mapstraction: { defaultBasemapName: function () { return 'tianditu'; }, defaultView: function () { return { lat: 39.9087, lon: 116.3975, zoom: 11 }; },
+				// the base tiles have no names: Tianditu publishes them as a separate annotation layer
+				afterInit: function () {
+					var t = mxn.Basemaps.tile('tianditu-labels');
+					this.tiandituLabels = this.addTileMap(new mxn.TileMap({ url: t.url, name: 'tianditu-labels', type: mxn.Mapstraction.TileType.OVERLAY,
+						options: { label: t.label, attribution: '', subdomains: t.subdomains, maxZoom: t.maxZoom, opacity: 1 } }));
+					this.tiandituLabels.show();
+				} } };
+		},
+		versions: { '1': { impl: 'leafletv1', note: 'Tianditu WMTS (vec_w + cva_w) on Leaflet 1.9.4', css: [npm('leaflet', '1.9.4', 'dist/leaflet.css')], js: [npm('leaflet', '1.9.4', 'dist/leaflet.js')] } }
 	},
 	kakao: {
-		name: 'Kakao Maps', vendor: 'Kakao', category: 'regional', region: 'kr', license: 'Kakao terms',
-		homepage: 'https://apis.map.kakao.com/', status: 'active', implStatus: 'planned', offline: 'online', data: [], latest: '2', versions: {}
+		name: 'Kakao Maps (카카오맵)', vendor: 'Kakao', category: 'regional', region: 'kr', license: 'Kakao terms',
+		homepage: 'https://apis.map.kakao.com/web/guide/', status: 'active', offline: 'online',
+		statusNote: 'South Korea. Kakao uses zoom "levels" 1 (street) to 14 (country); mxn converts them to the usual zoom numbers. Register your site domain for the JavaScript key.',
+		key: { name: 'kakao', label: 'JavaScript key', url: 'https://developers.kakao.com/console/app', required: true },
+		data: ['geojson', 'csv', 'overpass'], basemaps: ['streets', 'satellite', 'hybrid', 'terrain'],
+		latest: '2', ids: { kakaov2: '2', daum: '2' },
+		ready: function () { return new Promise(function (resolve) { kakao.maps.load(resolve); }); },
+		overrides: function () { return { Mapstraction: { defaultView: function () { return { lat: 37.5665, lon: 126.978, zoom: 12 }; } } }; },
+		versions: { '2': { impl: 'kakaov2', css: [], js: [{ url: 'https://dapi.kakao.com/v2/maps/sdk.js?appkey={key}&autoload=false&libraries=services' }] } }
 	},
 	naver: {
-		name: 'NAVER Maps JS API v3', vendor: 'NAVER Cloud', category: 'regional', region: 'kr', license: 'NAVER Cloud terms',
-		homepage: 'https://navermaps.github.io/maps.js.ncp/', status: 'active', implStatus: 'planned', offline: 'online', data: [], latest: '3', versions: {}
+		name: 'NAVER Maps JavaScript API v3 (네이버 지도)', vendor: 'NAVER Cloud', category: 'regional', region: 'kr', license: 'NAVER Cloud Platform terms',
+		homepage: 'https://navermaps.github.io/maps.js.ncp/', status: 'active', offline: 'online',
+		statusNote: 'South Korea. Since 2025 the script takes ncpKeyId (the Client ID of an NCP "Maps" application). GL mode adds tilt and rotation.',
+		key: { name: 'naver', label: 'Client ID (ncpKeyId)', url: 'https://console.ncloud.com/maps/application', required: true },
+		data: ['geojson', 'csv', 'xyz', 'overpass'], basemaps: ['streets', 'satellite', 'hybrid', 'terrain'],
+		latest: '3', ids: { naverv3: '3' },
+		overrides: function () { return { Mapstraction: { defaultView: function () { return { lat: 37.5665, lon: 126.978, zoom: 12 }; } } }; },
+		versions: { '3': { impl: 'naverv3', css: [], js: [{ url: 'https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId={key}&submodules=geocoder' }] } }
+	},
+	yandex: {
+		name: 'Yandex Maps JS API (Яндекс Карты)', vendor: 'Yandex', category: 'regional', region: 'ru',
+		homepage: 'https://yandex.com/maps-api/docs/js-api/', license: 'Yandex Maps API terms',
+		status: 'active', offline: 'online',
+		statusNote: 'v3 (ymaps3) is current: vector map with tilt and rotation; the key must be restricted by HTTP Referer. 2.1 is still maintained (older API).',
+		key: { name: 'yandex', label: 'JavaScript API key', url: 'https://developer.tech.yandex.ru/', required: true },
+		data: ['geojson', 'overpass', 'csv', 'xyz'], basemaps: ['streets', 'dark'],
+		latest: '3', ids: { yandexv3: '3', ymaps3: '3', yandexv2: '2.1', yandexv1: '1' },
+		versions: {
+			'3': { impl: 'yandexv3', css: [], js: [{ url: 'https://api-maps.yandex.ru/v3/?apikey={key}&lang=en_US' }], ready: function () { return ymaps3.ready; } },
+			'2.1': { impl: 'yandexv2', status: 'legacy', css: [], js: [{ url: 'https://api-maps.yandex.ru/2.1/?apikey={key}&lang=en_US' }] },
+			'1': { impl: 'yandexv1', status: 'discontinued', css: [], js: [] }
+		}
 	},
 	twogis: {
 		name: '2GIS MapGL JS API', vendor: '2GIS', category: 'regional', region: 'ru', license: '2GIS terms',
-		homepage: 'https://docs.2gis.com/en/mapgl/overview', status: 'active', implStatus: 'planned', offline: 'online', data: [], latest: '1', versions: {}
+		homepage: 'https://docs.2gis.com/en/mapgl/overview', status: 'active', offline: 'online',
+		statusNote: 'Russia, Central Asia, the Gulf: detailed city maps with 3D buildings, tilt and glTF models (WebGL). Geocoding uses the 2GIS Catalog API (same key if it is enabled for it).',
+		key: { name: 'twogis', label: 'MapGL API key', url: 'https://platform.2gis.ru/', required: true },
+		data: ['geojson', 'csv', 'xyz', 'overpass'], basemaps: ['streets', 'dark'],
+		latest: '1', ids: { twogisv1: '1', '2gis': '1', mapgl: '1' },
+		overrides: function () { return { Mapstraction: { defaultView: function () { return { lat: 55.7539, lon: 37.6208, zoom: 13 }; } } }; },
+		versions: { '1': { impl: 'twogisv1', css: [], js: [{ url: 'https://mapgl.2gis.com/api/js/v1' }] } }
+	},
+
+	// ----------------------------------------------------------------- national mapping agencies: free tiles, no key (on Leaflet;
+	// the basemap names work on every raster-capable map: map.setBasemap('gsi'))
+	gsi: {
+		name: 'GSI Maps (地理院タイル, Japan)', vendor: 'Geospatial Information Authority of Japan', category: 'regional', region: 'jp',
+		homepage: 'https://maps.gsi.go.jp/development/ichiran.html', license: 'GSI terms (free, attribution "地理院タイル")', status: 'active', offline: 'online',
+		statusNote: 'Japan\'s official map tiles: standard, pale, aerial photos and shaded relief; no key. Elevation tiles (dem_png) too.',
+		data: ['geojson', 'csv', 'wms', 'wfs', 'xyz', 'overpass', '3dtiles', 'scene', 'model'], basemaps: ['gsi', 'gsi-pale', 'gsi-photo', 'gsi-relief'],
+		latest: '1',
+		overrides: function () { return { Mapstraction: { defaultBasemapName: function () { return 'gsi'; }, defaultView: function () { return { lat: 35.6812, lon: 139.7671, zoom: 12 }; } } }; },
+		versions: { '1': { impl: 'leafletv1', css: [npm('leaflet', '1.9.4', 'dist/leaflet.css')], js: [npm('leaflet', '1.9.4', 'dist/leaflet.js')] } }
+	},
+	swisstopo: {
+		name: 'swisstopo (map.geo.admin.ch, Switzerland)', vendor: 'Federal Office of Topography swisstopo', category: 'regional', region: 'ch',
+		homepage: 'https://www.geo.admin.ch/en/general-terms-of-use-fsdi', license: 'swisstopo open data (free, attribution)', status: 'active', offline: 'online',
+		statusNote: 'Swiss national maps and SWISSIMAGE aerial photos (WMTS), no key. swisstopo also publishes 3D Tiles.',
+		data: ['geojson', 'csv', 'wms', 'wfs', 'xyz', 'overpass', '3dtiles', 'scene', 'model'], basemaps: ['swisstopo', 'swisstopo-grey', 'swisstopo-photo'],
+		latest: '1',
+		overrides: function () { return { Mapstraction: { defaultBasemapName: function () { return 'swisstopo'; }, defaultView: function () { return { lat: 46.948, lon: 7.4474, zoom: 13 }; } } }; },
+		versions: { '1': { impl: 'leafletv1', css: [npm('leaflet', '1.9.4', 'dist/leaflet.css')], js: [npm('leaflet', '1.9.4', 'dist/leaflet.js')] } }
+	},
+	ign: {
+		name: 'IGN Géoplateforme (France)', vendor: 'Institut national de l\'information géographique et forestière', category: 'regional', region: 'fr',
+		homepage: 'https://geoservices.ign.fr/services-geoplateforme-diffusion', license: 'Licence Ouverte / Etalab 2.0', status: 'active', offline: 'online',
+		statusNote: 'Plan IGN v2 and the orthophotos (WMTS), no key; the same platform serves open WMS and WFS (data.geopf.fr).',
+		data: ['geojson', 'csv', 'wms', 'wfs', 'xyz', 'overpass', '3dtiles', 'scene', 'model'], basemaps: ['ign', 'ign-photo'],
+		latest: '1',
+		overrides: function () { return { Mapstraction: { defaultBasemapName: function () { return 'ign'; }, defaultView: function () { return { lat: 48.8566, lon: 2.3522, zoom: 12 }; } } }; },
+		versions: { '1': { impl: 'leafletv1', css: [npm('leaflet', '1.9.4', 'dist/leaflet.css')], js: [npm('leaflet', '1.9.4', 'dist/leaflet.js')] } }
+	},
+	basemapat: {
+		name: 'basemap.at (Austria)', vendor: 'Austrian federal states and partners', category: 'regional', region: 'at',
+		homepage: 'https://basemap.at/', license: 'CC BY 4.0 (basemap.at)', status: 'active', offline: 'online',
+		statusNote: 'Austria\'s administrative basemap (standard, grey, orthophoto), no key.',
+		data: ['geojson', 'csv', 'wms', 'wfs', 'xyz', 'overpass', '3dtiles', 'scene', 'model'], basemaps: ['basemapat', 'basemapat-grey', 'basemapat-photo'],
+		latest: '1',
+		overrides: function () { return { Mapstraction: { defaultBasemapName: function () { return 'basemapat'; }, defaultView: function () { return { lat: 48.2082, lon: 16.3738, zoom: 13 }; } } }; },
+		versions: { '1': { impl: 'leafletv1', css: [npm('leaflet', '1.9.4', 'dist/leaflet.css')], js: [npm('leaflet', '1.9.4', 'dist/leaflet.js')] } }
+	},
+	pdok: {
+		name: 'PDOK BRT Achtergrondkaart (Netherlands)', vendor: 'Kadaster / PDOK', category: 'regional', region: 'nl',
+		homepage: 'https://www.pdok.nl/', license: 'CC BY 4.0 (Kadaster)', status: 'active', offline: 'online',
+		statusNote: 'The Dutch national background map (standard, grey, aerial), no key; PDOK also serves open WMS/WFS/OGC API.',
+		data: ['geojson', 'csv', 'wms', 'wfs', 'ogcapi', 'xyz', 'overpass', '3dtiles', 'scene', 'model'], basemaps: ['pdok', 'pdok-grey', 'pdok-photo'],
+		latest: '1',
+		overrides: function () { return { Mapstraction: { defaultBasemapName: function () { return 'pdok'; }, defaultView: function () { return { lat: 52.3676, lon: 4.9041, zoom: 13 }; } } }; },
+		versions: { '1': { impl: 'leafletv1', css: [npm('leaflet', '1.9.4', 'dist/leaflet.css')], js: [npm('leaflet', '1.9.4', 'dist/leaflet.js')] } }
+	},
+	kartverket: {
+		name: 'Kartverket (Norway)', vendor: 'Norwegian Mapping Authority', category: 'regional', region: 'no',
+		homepage: 'https://www.kartverket.no/api-og-data', license: 'CC BY 4.0 (Kartverket)', status: 'active', offline: 'online',
+		statusNote: 'Norway\'s topographic and grey maps (cache.kartverket.no WMTS), no key.',
+		data: ['geojson', 'csv', 'wms', 'wfs', 'xyz', 'overpass', '3dtiles', 'scene', 'model'], basemaps: ['kartverket', 'kartverket-grey'],
+		latest: '1',
+		overrides: function () { return { Mapstraction: { defaultBasemapName: function () { return 'kartverket'; }, defaultView: function () { return { lat: 59.9139, lon: 10.7522, zoom: 12 }; } } }; },
+		versions: { '1': { impl: 'leafletv1', css: [npm('leaflet', '1.9.4', 'dist/leaflet.css')], js: [npm('leaflet', '1.9.4', 'dist/leaflet.js')] } }
+	},
+	usgs: {
+		name: 'USGS The National Map (USA)', vendor: 'U.S. Geological Survey', category: 'regional', region: 'us',
+		homepage: 'https://www.usgs.gov/programs/national-geospatial-program/national-map', license: 'Public domain (USGS)', status: 'active', offline: 'online',
+		statusNote: 'US topographic maps, imagery and shaded relief (public domain), no key.',
+		data: ['geojson', 'csv', 'wms', 'wfs', 'xyz', 'overpass', '3dtiles', 'scene', 'model'], basemaps: ['usgs', 'usgs-imagery', 'usgs-relief'],
+		latest: '1',
+		overrides: function () { return { Mapstraction: { defaultBasemapName: function () { return 'usgs'; }, defaultView: function () { return { lat: 38.8977, lon: -77.0365, zoom: 12 }; } } }; },
+		versions: { '1': { impl: 'leafletv1', css: [npm('leaflet', '1.9.4', 'dist/leaflet.css')], js: [npm('leaflet', '1.9.4', 'dist/leaflet.js')] } }
 	},
 	cartociudad: {
 		name: 'CartoCiudad (IGN Spain)', vendor: 'Instituto Geográfico Nacional', category: 'regional', region: 'es',
@@ -567,22 +687,31 @@ var implementations = {
 	// <family>v<major>: the SDK major version the file targets. "inherit": loads that implementation first and copies
 	// its functions (all modules), so a version file only holds what changed (your 2016 provider inheritance).
 	leafletv2: { label: 'Leaflet 2.x', inherit: 'leafletv1', modules: [], support: 'full' },
-	leafletv1: { label: 'Leaflet 1.x', modules: ['commands', 'data', 'geocoder', 'directions'], support: 'full' },
+	leafletv1: { label: 'Leaflet 1.x', modules: ['commands', 'data', 'geocoder', 'directions', '3d'], support: 'full' },
 	leafletv0: { label: 'Leaflet 0.7', modules: [], support: 'legacy' },
-	openlayersv10: { label: 'OpenLayers 6-10', modules: ['commands', 'data', 'geocoder', 'directions'], support: 'full' },
+	openlayersv10: { label: 'OpenLayers 6-10', modules: ['commands', 'data', 'geocoder', 'directions', '3d'], support: 'full' },
 	openlayersv3: { label: 'OpenLayers 3-4', modules: [], support: 'legacy' },
 	openlayersv2: { label: 'OpenLayers 2', modules: ['geocoder', 'interactive'], support: 'legacy' },
 	maplibrev6: { label: 'MapLibre GL JS 6', inherit: 'maplibrev5', modules: [], support: 'full' },
-	maplibrev5: { label: 'MapLibre 5 / Mapbox GL 3 / MapTiler / TomTom', modules: ['commands', 'data', 'geocoder', 'directions'], support: 'full' },
+	maplibrev5: { label: 'MapLibre 5 / Mapbox GL 3 / MapTiler / TomTom', modules: ['commands', 'data', 'geocoder', 'directions', '3d'], support: 'full' },
 	esriv5: { label: 'ArcGIS Maps SDK 5.x', inherit: 'esriv4', modules: [], support: 'full' },
-	esriv4: { label: 'ArcGIS Maps SDK 4.x', modules: ['commands', 'data', 'geocoder', 'directions'], support: 'full' },
+	esriv4: { label: 'ArcGIS Maps SDK 4.x', modules: ['commands', 'data', 'geocoder', 'directions', '3d'], support: 'full' },
 	esriv3: { label: 'ArcGIS API 3.x', modules: [], support: 'legacy' },
-	googlev3: { tested: false, label: 'Google Maps JS v3', modules: ['commands', 'data', 'geocoder', 'directions', 'label'], support: 'full' },
-	azuremapsv3: { tested: false, label: 'Azure Maps v3', modules: ['commands', 'data', 'geocoder', 'directions'], support: 'full' },
-	herev3: { tested: false, label: 'HERE 3.1 / 3.2', modules: ['commands', 'data', 'geocoder', 'directions'], support: 'full' },
+	googlev3: { tested: false, label: 'Google Maps JS v3 (+ photorealistic 3D maps)', modules: ['commands', 'data', 'geocoder', 'directions', 'label', '3d'], support: 'full' },
+	azuremapsv3: { tested: false, label: 'Azure Maps v3', modules: ['commands', 'data', 'geocoder', 'directions', '3d'], support: 'full' },
+	herev3: { tested: false, label: 'HERE 3.1 / 3.2', modules: ['commands', 'data', 'geocoder', 'directions', '3d'], support: 'full' },
 	mapkitv6: { tested: false, label: 'MapKit JS 6', inherit: 'mapkitv5', modules: [], support: 'full' },
 	mapkitv5: { tested: false, label: 'MapKit JS 5', modules: ['commands', 'data', 'geocoder', 'directions'], support: 'full' },
-	cesiumv1: { label: 'CesiumJS 1.x', modules: ['commands', 'data', 'geocoder', 'directions'], support: 'full' },
+	cesiumv1: { label: 'CesiumJS 1.x', modules: ['commands', 'data', 'geocoder', 'directions', '3d'], support: 'full' },
+	// regional engines (in mxn.min.js too). tested: 'placeholder' = exercised by the tests with a placeholder key (the SDK
+	// loads and draws, the vendor's tiles answer "invalid key"); false = written from the vendor's reference only
+	baiduglv1: { tested: false, label: 'Baidu Maps JS API GL 1.0', region: 'cn', modules: ['commands', 'data', 'geocoder', 'directions', '3d'], support: 'full' },
+	amapv2: { tested: false, label: 'AMap (Gaode) JS API 2.0', region: 'cn', modules: ['commands', 'data', 'geocoder', 'directions', '3d'], support: 'full' },
+	tencentglv1: { tested: 'placeholder', label: 'Tencent Maps JS API GL', region: 'cn', modules: ['commands', 'data', 'geocoder', 'directions', '3d'], support: 'full' },
+	naverv3: { tested: false, label: 'NAVER Maps JS v3', region: 'kr', modules: ['commands', 'data', 'geocoder'], support: 'full' },
+	kakaov2: { tested: false, label: 'Kakao Maps JS v2', region: 'kr', modules: ['commands', 'data', 'geocoder'], support: 'full' },
+	yandexv3: { tested: false, label: 'Yandex Maps JS API v3', region: 'ru', modules: ['commands', 'data', 'geocoder', 'directions'], support: 'full' },
+	twogisv1: { tested: 'placeholder', label: '2GIS MapGL JS 1.x', region: 'ru', modules: ['commands', 'data', 'geocoder', '3d'], support: 'full' },
 	microsoftv7: { label: 'Bing Maps V8', modules: ['geocoder'], support: 'legacy' },
 	yandexv2: { label: 'Yandex 2.1', modules: ['geocoder'], support: 'legacy' },
 	mapboxv2: { label: 'mapbox.js', modules: [], support: 'legacy' },
@@ -606,7 +735,8 @@ var modules = {
 	interactive: { file: 'mxn.interactive.impl.js', present: function () { return !!mxn.MapstractionInteractive; }, label: 'ideLab interactive editing (WKT/GeoJSON, edit mode)' },
 	directions: { file: 'mxn.directions.js', folder: 'route', present: function () { return !!(mxn.services && mxn.services.route); }, label: 'Routing / directions (provider services, OSRM for open maps)' },
 	label: { file: null, suffix: 'core.labels', label: 'Marker labels (KolorMap, Google)' },
-	'3d': { file: 'mxn.3d.js', present: function () { return !!mxn.Mapstraction3D; }, label: '3D objects (ideLab)' },
+	'3d': { file: 'mxn.3d.js', present: function () { return !!mxn.Mapstraction.prototype.setTerrain; }, label: '3D: 2D/3D view, camera, terrain, buildings, extrusion, 3D symbols, 3D Tiles, scene layers (I3S), glTF models' },
+	'3d-legacy': { file: 'mxn.3d.legacy.js', present: function () { return !!mxn.Mapstraction3D; }, label: 'Mapstraction3D (2010 globe plugins: Google Earth, Bing 3D, WorldWind Java)' },
 	basemap: { file: 'mxn.basemap.js', present: function () { return !!mxn.BaseMapProviders; }, label: 'Tile basemap catalogue' }
 };
 

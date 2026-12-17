@@ -13,7 +13,25 @@ var ESRI_SYMBOL = { circle: 'circle', square: 'square', diamond: 'diamond', tria
 
 function rgba(c, a) { var p = mxn.util.parseColor(c, a); return [p.r, p.g, p.b, p.a]; }
 
-function symbolFor(geomType, s, opacity) {
+var PRIMITIVE = { cylinder: 'cylinder', column: 'cylinder', cone: 'cone', sphere: 'sphere', cube: 'cube', diamond: 'diamond', tetrahedron: 'tetrahedron' };
+
+/** 3D symbols (SceneView): extruded polygons, 3D objects for points; z = { height, base, symbol, radius } */
+function symbol3DFor(geomType, s, opacity, z) {
+	var t = geomType.replace('Multi', '');
+	var fill = rgba(s.selected ? s.color : s.fillColor, Math.max(0.8, s.fillOpacity) * opacity);
+	if (t === 'Polygon') {
+		return { type: 'polygon-3d', symbolLayers: [{ type: 'extrude', size: z.height, material: { color: fill }, edges: { type: 'solid', color: [0, 0, 0, 0.35 * opacity], size: 0.6 } }] };
+	}
+	if (t === 'Point') {
+		var r = z.radius || 30;
+		return { type: 'point-3d', symbolLayers: [{ type: 'object', resource: { primitive: PRIMITIVE[z.symbol || 'cylinder'] || 'cylinder' }, width: r * 2, depth: r * 2,
+			height: z.height, material: { color: fill }, anchor: 'bottom' }] };
+	}
+	return null;
+}
+
+function symbolFor(geomType, s, opacity, z) {
+	if (z && z.height > 0) { var s3 = symbol3DFor(geomType, s, opacity, z); if (s3) { return s3; } }
 	var t = geomType.replace('Multi', '');
 	if (t === 'Point') {
 		if (ESRI_SYMBOL[s.symbol || 'circle']) {
@@ -28,7 +46,15 @@ function symbolFor(geomType, s, opacity) {
 	return { type: 'simple-fill', color: rgba(s.fillColor, s.fillOpacity * opacity), outline: line };
 }
 
-function esriGeometry(g) {
+function esriGeometry(g, withZ) {
+	if (withZ) {
+		var zc = function (c) { return [c[0], c[1], c[2] || 0]; };
+		switch (g.type) {
+			case 'Point': return { type: 'point', longitude: g.coordinates[0], latitude: g.coordinates[1], z: g.coordinates[2] || 0, hasZ: true };
+			case 'LineString': return { type: 'polyline', paths: [g.coordinates.map(zc)], hasZ: true, spatialReference: { wkid: 4326 } };
+			case 'MultiLineString': return { type: 'polyline', paths: g.coordinates.map(function (p) { return p.map(zc); }), hasZ: true, spatialReference: { wkid: 4326 } };
+		}
+	}
 	switch (g.type) {
 		case 'Point': return { type: 'point', longitude: g.coordinates[0], latitude: g.coordinates[1] };
 		case 'MultiPoint': return { type: 'multipoint', points: g.coordinates, spatialReference: { wkid: 4326 } };
@@ -40,21 +66,34 @@ function esriGeometry(g) {
 	return null;
 }
 
-function rendererFor(layer, geomType) {
+function rendererFor(layer, geomType, is3D) {
 	var s = mxn.util.merge({}, layer.style);
 	s.fillColor = s.fillColor || s.color;
+	// feature layers in a SceneView: extrusion by a field (style.height = 'FIELD') through a size visual variable
+	var ext = is3D && s.height !== null && s.height !== undefined && s.height !== false && geomType !== 'LineString';
+	var field = ext && typeof s.height === 'string' ? s.height.replace(/^\{|\}$/g, '') : null;
+	var z = ext ? { height: field ? 10 : Number(s.height) * (s.heightScale || 1), symbol: s.symbol3D, radius: s.radius } : null;
+	var sym = function (st) { return symbolFor(geomType, st, layer.opacity, z); };
+	var r;
 	if (layer.classes) {
 		var c = layer.classes;
 		if (c.method === 'unique') {
-			return { type: 'unique-value', field: c.field, defaultSymbol: symbolFor(geomType, s, layer.opacity),
-				uniqueValueInfos: c.legend.map(function (e) { return { value: e.label, label: e.label, symbol: symbolFor(geomType, mxn.util.merge(mxn.util.merge({}, s), { color: e.color, fillColor: e.color }), layer.opacity) }; }) };
+			r = { type: 'unique-value', field: c.field, defaultSymbol: sym(s),
+				uniqueValueInfos: c.legend.map(function (e) { return { value: e.label, label: e.label, symbol: sym(mxn.util.merge(mxn.util.merge({}, s), { color: e.color, fillColor: e.color })) }; }) };
 		}
-		return { type: 'class-breaks', field: c.field, classBreakInfos: c.legend.map(function (e) {
-			var parts = e.label.split(' – ').map(function (x) { return Number(String(x).replace(/[^0-9.\-eE]/g, '')); });
-			return { minValue: parts[0], maxValue: parts[1], label: e.label, symbol: symbolFor(geomType, mxn.util.merge(mxn.util.merge({}, s), { color: e.color, fillColor: e.color }), layer.opacity) };
-		}) };
+		else {
+			r = { type: 'class-breaks', field: c.field, classBreakInfos: c.legend.map(function (e) {
+				var parts = e.label.split(' – ').map(function (x) { return Number(String(x).replace(/[^0-9.\-eE]/g, '')); });
+				return { minValue: parts[0], maxValue: parts[1], label: e.label, symbol: sym(mxn.util.merge(mxn.util.merge({}, s), { color: e.color, fillColor: e.color })) };
+			}) };
+		}
 	}
-	return { type: 'simple', symbol: symbolFor(geomType, s, layer.opacity) };
+	else { r = { type: 'simple', symbol: sym(s) }; }
+	if (field) {
+		r.visualVariables = [{ type: 'size', valueExpression: '$feature["' + field.replace(/"/g, '') + '"] * ' + (s.heightScale || 1), valueUnit: 'meters' }];
+		if (geomType === 'Point') { r.visualVariables[0].axis = 'height'; r.visualVariables.push({ type: 'size', axis: 'width-and-depth', useSymbolValue: true }); }
+	}
+	return r;
 }
 
 function labelingFor(layer) {
@@ -94,19 +133,23 @@ Mapstraction: {
 		}
 		h.removeAll();
 		var graphics = [];
+		var is3D = this.maps[this.api].type === '3d', absolute = layer.style.elevation === 'absolute';
+		h.elevationInfo = is3D && absolute ? { mode: 'absolute-height' } : null;
 		layer.visibleFeatures().forEach(function (f) {
-			var geom = esriGeometry(f.geometry);
+			var geom = esriGeometry(f.geometry, is3D && absolute);
 			if (!geom) { return; }
 			var s = layer.styleFor(f);
 			var popup = layer.popupFor(f);
-			var g = new E.Graphic({ geometry: geom, symbol: symbolFor(f.geometry.type, s, layer.opacity), attributes: mxn.util.merge({}, f.properties),
+			var z = is3D ? layer.heightFor(f) : null;
+			var g = new E.Graphic({ geometry: geom, symbol: symbolFor(f.geometry.type, s, layer.opacity, z), attributes: mxn.util.merge({}, f.properties),
 				popupTemplate: popup ? { title: layer.name, content: popup } : null });
 			g.mxnFeature = f;
 			graphics.push(g);
 			var label = layer.labelFor(f);
 			if (label) {
 				var c = mxn.geo.center(f.geometry);
-				graphics.push(new E.Graphic({ geometry: { type: 'point', longitude: c[0], latitude: c[1] },
+				var lz = z && z.height > 0 ? { z: z.base + z.height + 3, hasZ: true } : {};
+				graphics.push(new E.Graphic({ geometry: mxn.util.merge({ type: 'point', longitude: c[0], latitude: c[1] }, lz),
 					symbol: { type: 'text', text: label, color: layer.label.color || '#1f2937', haloColor: layer.label.halo || '#fff', haloSize: 1.5,
 						yoffset: f.geometry.type === 'Point' ? 12 : 0, font: { size: (layer.label.size || 12) * 0.75, weight: 'bold' } } }));
 			}
@@ -189,7 +232,7 @@ Mapstraction: {
 		var h = layer.handle, view = this.maps[this.api];
 		if (!h || layer.type !== 'featureservice' || !h.loaded) { return; }
 		var gt = layer.esriGeometry || 'Point';
-		h.renderer = rendererFor(layer, gt);
+		h.renderer = rendererFor(layer, gt, view.type === '3d');
 		var li = labelingFor(layer);
 		h.labelingInfo = li;
 		h.labelsVisible = !!li;

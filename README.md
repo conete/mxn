@@ -3,7 +3,8 @@
 <p align="center">
   <b>One JavaScript API for every web map.</b><br>
   Write your map code once and run it on Leaflet, OpenLayers, MapLibre, ArcGIS, Google Maps, Azure Maps, HERE,
-  Apple MapKit, Cesium and 30+ other providers — switch between them by changing one word.<br>
+  Apple MapKit, Cesium, Baidu, AMap, Tencent, NAVER, Kakao, Yandex, 2GIS and 30+ other providers — switch between them
+  by changing one word. In 2D and in 3D.<br>
   One file, plain browser JavaScript, no dependencies, no build step.
 </p>
 
@@ -19,7 +20,7 @@
 <p align="center">
   <img alt="BSD 3-Clause license" src="https://img.shields.io/badge/license-BSD--3--Clause-4f46e5">
   <img alt="version" src="https://img.shields.io/badge/version-4.0.0-06b6d4">
-  <img alt="providers" src="https://img.shields.io/badge/providers-40%20loadable-22c55e">
+  <img alt="providers" src="https://img.shields.io/badge/providers-42%20loadable-22c55e">
   <img alt="no dependencies" src="https://img.shields.io/badge/dependencies-0-0f766e">
 </p>
 
@@ -83,8 +84,9 @@ development stopped in 2014. mxn 4 is the next major version: it keeps the 2.x/3
 
 | | Mapstraction 2.0 / 3.0 (2011–2013) | mxn 4 (2026) |
 |---|---|---|
-| Providers | 11–16, hard-coded | 68 in a registry, 40 loadable, 81 versions with status, end-of-life, licence, offline rights and keys |
-| Engines | Google v2/v3, Bing 6/7, OpenLayers 2, Leaflet 0.x, Yahoo, CloudMade … | Leaflet 1.9 & 2.0, OpenLayers 10, MapLibre 5 & 6, Mapbox GL 3, MapTiler, TomTom, ArcGIS 4.x & 5.x, Google, Azure Maps, HERE 3.2, Apple MapKit 5 & 6, CesiumJS, OneMap, plus the legacy ones |
+| Providers | 11–16, hard-coded | 76 in a registry, 42 loadable, 93 versions with status, end-of-life, licence, offline rights and keys |
+| Engines | Google v2/v3, Bing 6/7, OpenLayers 2, Leaflet 0.x, Yahoo, CloudMade … | Leaflet 1.9 & 2.0, OpenLayers 10, MapLibre 5 & 6, Mapbox GL 3, MapTiler, TomTom, ArcGIS 4.x & 5.x, Google, Azure Maps, HERE 3.2, Apple MapKit 5 & 6, CesiumJS, OneMap; Baidu GL, AMap 2.0, Tencent GL, Tianditu, NAVER, Kakao, Yandex v3, 2GIS MapGL; the national maps of Japan, Switzerland, France, Austria, the Netherlands, Norway and the USA; plus the legacy ones |
+| 3D | — | `toggle3D`, `setCamera`, `setTerrain`, `setBuildings`; extruded polygons and 3D columns from any data layer; OGC 3D Tiles, I3S scene layers, glTF models — on ArcGIS, Cesium, MapLibre, Google (photorealistic), Azure, HERE, Baidu, AMap, Tencent, 2GIS, and a CesiumJS globe for Leaflet and OpenLayers |
 | Versions | one implementation per provider | versioned implementations `<engine>v<major>` that inherit each other (`esriv5` → `esriv4`, `leafletv2` → `leafletv1`) |
 | Loading | script tags you add yourself | `mxn.load()` fetches the SDK (classic, ES-module or callback), CSS and keys; offline bundles |
 | Data | markers, polylines, KML/GeoRSS | data layers: GeoJSON, WFS 1.0–2.0 (GeoJSON or GML), OGC API – Features, ArcGIS feature services, OpenStreetMap (Overpass), CSV, WMS, XYZ, KML — SQL `where` queries, select, filter, style, label, classify, heat maps, buffers, spatial queries |
@@ -94,6 +96,7 @@ development stopped in 2014. mxn 4 is the next major version: it keeps the 2.x/3
 | Licensing | — | vendor services stay on the maps whose terms allow them; mxn explains when it refuses |
 | Pages | web server needed | `file://`, any web server or a CDN; OSM tiles fall back to a Referer-free server on `file://` |
 | Defaults | scroll-wheel zoom off | scroll-wheel zoom on, like every current SDK (`{ enableScrollWheelZoom: false }` to turn it off) |
+| China | — | WGS-84 data lands in the right place on Baidu (BD-09), AMap and Tencent (GCJ-02): mxn converts at the edge (`mxn.util.china`) |
 | Also merged | — | ideLab (Universidad de Valladolid) editing, WFS and 3D; KolorMap labels; community fixes (thegecko, cincodenada, gilesc50 …) |
 | Discontinued services | silently broken | kept for reference: Google v2, Bing v6, Nokia/Ovi, Yahoo, CloudMade, Mapzen, OpenSpace, MapQuest Open … — mxn says since when and what replaced them |
 
@@ -130,12 +133,39 @@ Intranet servers work offline too: copy `dist/` and `vendor/` (the open-source S
 `mxn.config.vendorBase`, load with `{ offline: true }` and use `map.setBasemap('offline')` or your own WMS as the base.
 Live samples for every server, with copy buttons: <https://mxn.surge.sh/data/index.html>.
 
+## 3D
+
+```js
+map.toggle3D(true);                                   // ArcGIS SceneView, Cesium, tilted GL map, Google photorealistic 3D ...
+map.setBuildings(true);                               // the map's 3D buildings, or OpenStreetMap 3D buildings
+map.setTerrain(true, { exaggeration: 1.3 });          // ArcGIS / Esri World Elevation, AWS Terrain Tiles, Cesium terrain
+map.setCamera({ lat: 45.98, lon: 7.66, zoom: 13, pitch: 70, heading: 200 });
+
+countries.extrude('POP_EST', { scale: 0.001 });       // any data layer: polygons stand up, points become columns
+quakes.setSymbol3D('cylinder', { height: 'mag', scale: 60000, radius: 40000 });   // cylinder, cone, sphere, cube
+map.addData({ type: 'scene', url: '.../SceneServer' });              // I3S scene layers (ArcGIS, Cesium)
+map.addData({ type: '3dtiles', url: '.../tileset.json' });           // OGC 3D Tiles (Cesium, ArcGIS meshes, Tencent); url: 'google' for Google's photorealistic tiles
+map.addModel({ url: 'plane.glb', lat: 47.37, lon: 8.54, altitude: 300, heading: 90 });   // glTF models
+map.capabilities3D();                                  // what this map can do
+```
+
+Leaflet and OpenLayers draw in 2D only (OpenLayers' ol-cesium add-on needs a bundler), so on them `toggle3D(true)` and the
+3D calls open a CesiumJS globe over the map with the same basemap, camera and data layers, and `toggle3D(false)` returns.
+
+## Local maps
+
+China: **Baidu GL, AMap (Gaode) 2.0, Tencent GL, Tianditu** — your WGS-84 data (GPS, GeoJSON, OpenStreetMap) is converted
+to GCJ-02 / BD-09 for you. Korea: **NAVER, Kakao**. Russia and Central Asia: **Yandex v3, 2GIS**. National mapping agencies,
+no key: **GSI Japan, swisstopo, IGN France, basemap.at, PDOK, Kartverket, USGS** — also as basemap names on any raster engine:
+`map.setBasemap('gsi' | 'swisstopo-photo' | 'ign' | 'pdok' …)`.
+
 ## Providers
 
 Keyless and tested on every build: **ArcGIS 4.34 & 5.2, Leaflet 1.9 & 2.0, OpenLayers 10, MapLibre 5 & 6, CesiumJS,
-OneMap, Esri Leaflet, Protomaps**, plus Modest Maps, Polymaps, OpenSeadragon and d3-tile.
-Implemented and needing your key: Google, Azure Maps, HERE, Apple MapKit, Mapbox, MapTiler, TomTom, OS Maps, Stadia,
-CARTO, MapQuest.js, Bing (retiring 2028), Yandex, Baidu.
+OneMap, Esri Leaflet, Protomaps, GSI Japan, swisstopo, IGN, basemap.at, PDOK, Kartverket, USGS**, plus Modest Maps,
+Polymaps, OpenSeadragon and d3-tile. Tested with a placeholder key (the SDK draws, the vendor's tiles refuse the key):
+**Tencent GL, 2GIS**. Implemented and needing your key to try: Google, Azure Maps, HERE, Apple MapKit, Mapbox, MapTiler,
+TomTom, OS Maps, Stadia, CARTO, MapQuest.js, Bing (retiring 2028), Baidu, AMap, Tianditu, NAVER, Kakao, Yandex.
 Live tables with every version and every discontinued service: <https://mxn.surge.sh/#providers>.
 
 ## API keys
