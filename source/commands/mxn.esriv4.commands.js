@@ -36,8 +36,14 @@ Mapstraction: {
 
 	setPitch: function (deg) {
 		var v = this.maps[this.api];
-		if (v.type !== '3d') { return false; }
-		v.goTo({ tilt: deg });
+		if (v.type !== '3d') {
+			if (!(deg > 0)) { return true; }
+			// a MapView cannot tilt: switch to the SceneView on the same map, then tilt it
+			this.providerHook('set3D', [true]);
+			this.is3D = true;
+			v = this.maps[this.api];
+		}
+		v.when(function () { v.goTo({ tilt: deg })['catch'](function () { }); });
 		return true;
 	},
 

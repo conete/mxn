@@ -267,7 +267,8 @@ mxn.util = {
 	 */
 	merge: function (oRecv, oGive) {
 		for (var sPropName in oGive) {
-			if (oGive.hasOwnProperty(sPropName)) {
+			// an undefined value (an optional argument left empty) never replaces a value that is already there
+			if (oGive.hasOwnProperty(sPropName) && !(oGive[sPropName] === undefined && oRecv.hasOwnProperty(sPropName))) {
 				if (!oRecv.hasOwnProperty(sPropName) || typeof oRecv[sPropName] !== 'object' || typeof oGive[sPropName] !== 'object' ||
 					oRecv[sPropName] === null || oGive[sPropName] === null || Array.isArray(oGive[sPropName])) {
 					oRecv[sPropName] = oGive[sPropName];

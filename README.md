@@ -12,6 +12,7 @@
   <a href="https://mxn.surge.sh"><b>🌐 mxn.surge.sh</b></a> ·
   <a href="https://mxn.surge.sh/examples/quickstart.html"><b>Demo</b></a> ·
   <a href="https://mxn.surge.sh/studio/index.html"><b>Studio</b></a> ·
+  <a href="https://mxn.surge.sh/functions/index.html"><b>Functions</b></a> ·
   <a href="https://mxn.surge.sh/data/index.html"><b>Data</b></a> ·
   <a href="https://mxn.surge.sh/#mapstraction"><b>The Mapstraction story</b></a> ·
   <a href="https://github.com/mapstraction/mxn">Original Mapstraction</a>
@@ -46,6 +47,7 @@ replaced it.
 | Website — features, providers, versions, discontinued services | https://mxn.surge.sh |
 | Demo — pick a provider, every map command as a button | https://mxn.surge.sh/examples/quickstart.html |
 | Studio — try every provider live, run the test suite, save API keys (encrypted) | https://mxn.surge.sh/studio/index.html |
+| Functions — every function × every engine: own, inherited, extended or generic; code to copy; the Mapstraction 2 API | https://mxn.surge.sh/functions/index.html |
 | Data — GeoServer, MapServer, QGIS Server, OGC API, ArcGIS, files: live samples with code | https://mxn.surge.sh/data/index.html |
 | The library (latest) | https://mxn.surge.sh/dist/mxn.min.js |
 | The library (this repository) | [`dist/mxn.min.js`](dist/mxn.min.js) |
@@ -87,7 +89,7 @@ development stopped in 2014. mxn 4 is the next major version: it keeps the 2.x/3
 | Providers | 11–16, hard-coded | 76 in a registry, 42 loadable, 93 versions with status, end-of-life, licence, offline rights and keys |
 | Engines | Google v2/v3, Bing 6/7, OpenLayers 2, Leaflet 0.x, Yahoo, CloudMade … | Leaflet 1.9 & 2.0, OpenLayers 10, MapLibre 5 & 6, Mapbox GL 3, MapTiler, TomTom, ArcGIS 4.x & 5.x, Google, Azure Maps, HERE 3.2, Apple MapKit 5 & 6, CesiumJS, OneMap; Baidu GL, AMap 2.0, Tencent GL, Tianditu, NAVER, Kakao, Yandex v3, 2GIS MapGL; the national maps of Japan, Switzerland, France, Austria, the Netherlands, Norway and the USA; plus the legacy ones |
 | 3D | — | `toggle3D`, `setCamera`, `setTerrain`, `setBuildings`; extruded polygons and 3D columns from any data layer; OGC 3D Tiles, I3S scene layers, glTF models — on ArcGIS, Cesium, MapLibre, Google (photorealistic), Azure, HERE, Baidu, AMap, Tencent, 2GIS, and a CesiumJS globe for Leaflet and OpenLayers |
-| Versions | one implementation per provider | versioned implementations `<engine>v<major>` that inherit each other (`esriv5` → `esriv4`, `leafletv2` → `leafletv1`) |
+| Versions | one implementation per provider | versioned implementations `<engine>v<major>` that inherit each other (`esriv5` → `esriv4`, `leafletv2` → `leafletv1`): a version holds only what changed, missing functions come up the chain — the 2016–2018 design |
 | Loading | script tags you add yourself | `mxn.load()` fetches the SDK (classic, ES-module or callback), CSS and keys; offline bundles |
 | Data | markers, polylines, KML/GeoRSS | data layers: GeoJSON, WFS 1.0–2.0 (GeoJSON or GML), OGC API – Features, ArcGIS feature services, OpenStreetMap (Overpass), CSV, WMS, XYZ, KML — SQL `where` queries, select, filter, style, label, classify, heat maps, buffers, spatial queries |
 | Services | geocoder per provider | geocoding, reverse geocoding and routing with each provider's own services, or Nominatim / OSRM on open maps |
@@ -226,7 +228,10 @@ your code still runs here — thank you to everyone who built it. The full story
   [mapstraction/mxn](https://github.com/mapstraction/mxn).
 - ideLab, Universidad de Valladolid — editing, WFS, 3D objects and CartoCiudad (2010–2016).
 - Community forks: KolorMap (labels), thegecko, cincodenada, gilesc50, jpyrat and others.
-- Extended 2016–2018 and revived in 2026 by [conete](https://github.com/conete).
+- Extended 2016–2018 by [conete](https://github.com/conete): the version registry (each SDK version its own implementation,
+  with state, aliases and keys), version inheritance (a version implements only what changed; missing functions are
+  called up the chain on the version it inherits from), registry-driven autoload of SDK scripts, styles and keys,
+  about 60 providers and a folder per module — and revived in 2026.
 - Sample data: [Natural Earth](https://www.naturalearthdata.com) (public domain). Pages use
   [Variants Bootstrap](https://github.com/conete/Variants_Bootstrap) (MIT) for their UI.
 

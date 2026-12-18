@@ -160,8 +160,16 @@ mxn.globe3D = {
 		var el = document.createElement('div');
 		el.className = 'mxn-globe3d';
 		el.id = (host.id || 'mxn') + '-globe3d';
-		el.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0;z-index:900;background:#000';
+		// above the 2D map's panes and controls, below page tools laid over the map (z-index 800 and up)
+		el.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0;z-index:790;background:#000';
 		host.appendChild(el);
+		host.classList.add('mxn-globe-open');
+		if (!document.getElementById('mxn-globe-style')) {
+			var st = document.createElement('style');
+			st.id = 'mxn-globe-style';
+			st.textContent = '.mxn-globe-open > .leaflet-control-container, .mxn-globe-open > .ol-viewport > .ol-overlaycontainer-stopevent { visibility: hidden }';
+			document.head.appendChild(st);
+		}
 		var c = ms.getCenter(), z = ms.getZoom();
 		ms._globeOpening = mxn.load('cesium', { modules: ['data', 'commands', '3d'] }).then(function (r) {
 			var g = new mxn.Mapstraction(el, r[0].apiId, { center: c, zoom: z });
@@ -186,7 +194,7 @@ mxn.globe3D = {
 		ms.globe3D = null;
 		var el = g.currentElement;
 		try { g.maps[g.api].destroy(); } catch (e) { /* already gone */ }
-		if (el && el.parentNode) { el.parentNode.removeChild(el); }
+		if (el && el.parentNode) { el.parentNode.classList.remove('mxn-globe-open'); el.parentNode.removeChild(el); }
 		ms.setCenterAndZoom(c, Math.max(1, Math.round(z)));
 		return true;
 	},

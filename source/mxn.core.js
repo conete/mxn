@@ -2750,6 +2750,8 @@ Polyline.prototype.setChild = function(childPolyline) {
  * @param {string} color RGB color expressed in the form <code>#RRGGBB</code>
  */
 Polyline.prototype.setColor = function(color){
+	if (color === undefined || color === null || color === '') { return; }   // keep the current colour
+	color = String(color);
 	this.color = (color.length==7 && color[0]=="#") ? color.toUpperCase() : color;
 };
 
@@ -2782,6 +2784,7 @@ Polyline.prototype.setClosed = function(closed){
  * @param {string} color RGB color expressed in the form <code>#RRGGBB</code>
  */
 Polyline.prototype.setFillColor = function(fillColor) {
+	if (fillColor === undefined || fillColor === null || fillColor === '') { return; }
 	this.fillColor = fillColor;
 };
 

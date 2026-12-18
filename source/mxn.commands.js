@@ -526,7 +526,7 @@ MS.startDrawing = function (kind, style) {
 	this.cancelDrawing();
 	style = mxn.util.merge({ color: '#2563eb', width: 3, size: 14, symbol: 'circle', fillOpacity: 0.25 }, style || {});
 	if (style.dashed === true || style.dashed === 'true') { style.dash = '8 6'; }
-	var pts = [], offs = [], preview = null;
+	var pts = [], offs = [], preview = null, dragOff = false;
 	var el = this.currentElement;
 	el.style.cursor = 'crosshair';
 	var promise = new Promise(function (resolve, reject) {
@@ -536,6 +536,7 @@ MS.startDrawing = function (kind, style) {
 		};
 		var cleanup = function () {
 			offs.forEach(function (o) { o(); });
+			if (dragOff) { dragOff = false; ms.enableDragging(); }   // freehand cancelled while the button was down
 			offs = [];
 			el.style.cursor = '';
 			if (preview) { ms.removePolyline(preview); preview = null; }
@@ -575,11 +576,18 @@ MS.startDrawing = function (kind, style) {
 			if (e.key === 'Escape') { cleanup(); reject(new Error('Drawing cancelled')); }
 		};
 		document.addEventListener('keydown', onKey);
+		// a handler that throws ends the drawing (and gives the map its gestures back) instead of leaving it half active
+		var on = function (type, fn) {
+			return listen(ms, type, function (e) {
+				try { fn(e); }
+				catch (err) { cleanup(); reject(err); if (window.console) { console.error('mxn drawing: ' + err.message); } }
+			});
+		};
 		ms.drawing = { kind: kind, finish: finish, cancel: function () { cleanup(); reject(new Error('Drawing cancelled')); },
 			/** programmatic vertex (tests, AI agents placing exact coordinates): same as a click at lat/lon */
 			add: function (lat, lon) { clickHandlers.forEach(function (h) { h({ lat: Number(lat), lon: Number(lon) }); }); } };
 		var clickHandlers = [];
-		var listenClick = function (fn) { clickHandlers.push(fn); return listen(ms, 'click', fn); };
+		var listenClick = function (fn) { clickHandlers.push(fn); return on('click', fn); };
 
 		if (kind === 'point' || kind === 'text') {
 			offs.push(listenClick(function (e) {
@@ -611,11 +619,12 @@ MS.startDrawing = function (kind, style) {
 		}
 		if (kind === 'freehand') {
 			var drawingNow = false;
-			offs.push(listen(ms, 'down', function (e) { drawingNow = true; ms.disableDragging(); pts = [[e.lon, e.lat]]; }));
-			offs.push(listen(ms, 'move', function (e) { if (drawingNow) { pts.push([e.lon, e.lat]); if (pts.length % 3 === 0) { showPreview(); } } }));
-			offs.push(listen(ms, 'up', function () {
+			offs.push(on('down', function (e) { drawingNow = true; dragOff = true; ms.disableDragging(); pts = [[e.lon, e.lat]]; }));
+			offs.push(on('move', function (e) { if (drawingNow) { pts.push([e.lon, e.lat]); if (pts.length % 3 === 0) { showPreview(); } } }));
+			offs.push(on('up', function () {
 				if (!drawingNow) { return; }
 				drawingNow = false;
+				dragOff = false;
 				ms.enableDragging();
 				if (pts.length > 1) { kind = 'polyline'; finish(); }
 			}));
@@ -628,12 +637,12 @@ MS.startDrawing = function (kind, style) {
 			showPreview();
 			if (kind === 'line' && pts.length === 2) { finish(); }
 		}));
-		offs.push(listen(ms, 'dblclick', function () {
+		offs.push(on('dblclick', function () {
 			// the double click also produced two clicks: drop the duplicate vertex
 			if (pts.length > 2 && pts[pts.length - 1][0] === pts[pts.length - 2][0] && pts[pts.length - 1][1] === pts[pts.length - 2][1]) { pts.pop(); }
 			finish();
 		}));
-		offs.push(listen(ms, 'move', function (e) { if (pts.length) { showPreview([e.lon, e.lat]); } }));
+		offs.push(on('move', function (e) { if (pts.length) { showPreview([e.lon, e.lat]); } }));
 	});
 	promise['catch'](function () { });
 	return promise;
