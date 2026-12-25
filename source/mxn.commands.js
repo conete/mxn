@@ -834,13 +834,14 @@ var catalog = [
 			P('speedField', 'string', 'Field for the speed (wind speed, traffic speed, strike rate ...)', { optional: true }),
 			P('sizeField', 'string', 'Field for the size / intensity (wave height, magnitude, rain rate ...)', { optional: true }),
 			P('colorField', 'string', 'Field for the colour (categories or numbers)', { optional: true }),
-			P('palette', 'string', 'Colours', { optional: true, 'enum': ['wind', 'ocean', 'traffic', 'heat', 'fire', 'storm', 'rain', 'ice', 'cool', 'rainbow', 'mono'] }),
-			P('speed', 'number', 'Speed multiplier (1 = normal)', { optional: true })],
-		run: function (m, n, type, sf, zf, cf, pal, sp) {
+			P('palette', 'string', 'Colours', { optional: true, 'enum': ['wind', 'ocean', 'currents', 'waves', 'traffic', 'heat', 'fire', 'storm', 'rain', 'ice', 'cool', 'rainbow', 'mono'] }),
+			P('speed', 'number', 'Speed multiplier (1 = normal)', { optional: true }),
+			P('background', 'boolean', 'Coloured background under wind, currents and waves (off: only the motion on the map)', { optional: true })],
+		run: function (m, n, type, sf, zf, cf, pal, sp, bg) {
 			var l = layerOf(m, n);
 			if (!type || type === 'reveal') { l.animate(sf || zf || cf); return { layer: l.name, animation: 'reveal' }; }
-			l.animate(type, { speedField: sf, sizeField: zf, colorField: cf, palette: pal, speed: sp });
-			return { layer: l.name, animation: type };
+			l.animate(type, { speedField: sf, sizeField: zf, colorField: cf, palette: pal, speed: sp, background: bg === false ? false : undefined });
+			return { layer: l.name, animation: type, background: bg !== false };
 		} },
 	{ name: 'stopAnimation', group: 'Analysis', description: 'Stop the animation of a layer, or of every layer when no layer is given.', params: [P('layer', 'string', 'Layer name', { optional: true })],
 		run: function (m, n) { if (n) { layerOf(m, n).stopAnimation(); } else { m.stopAnimations(); (m.dataLayers || []).forEach(function (l) { if (l.animation) { l.stopAnimation(); } }); } return true; } },

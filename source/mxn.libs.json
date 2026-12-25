@@ -52,6 +52,10 @@
   "basemap": {
    "file": "mxn.basemap.js",
    "label": "Tile basemap catalogue"
+  },
+  "animate": {
+   "file": "mxn.animate.js",
+   "label": "Animated data layers: wind, currents, waves, traffic, ripples, storms, rain, snow, fire, hurricanes, flow arcs, 3D columns -- on every map"
   }
  },
  "implementations": {

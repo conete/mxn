@@ -737,7 +737,8 @@ var modules = {
 	label: { file: null, suffix: 'core.labels', label: 'Marker labels (KolorMap, Google)' },
 	'3d': { file: 'mxn.3d.js', present: function () { return !!mxn.Mapstraction.prototype.setTerrain; }, label: '3D: 2D/3D view, camera, terrain, buildings, extrusion, 3D symbols, 3D Tiles, scene layers (I3S), glTF models' },
 	'3d-legacy': { file: 'mxn.3d.legacy.js', present: function () { return !!mxn.Mapstraction3D; }, label: 'Mapstraction3D (2010 globe plugins: Google Earth, Bing 3D, WorldWind Java)' },
-	basemap: { file: 'mxn.basemap.js', present: function () { return !!mxn.BaseMapProviders; }, label: 'Tile basemap catalogue' }
+	basemap: { file: 'mxn.basemap.js', present: function () { return !!mxn.BaseMapProviders; }, label: 'Tile basemap catalogue' },
+	animate: { file: 'mxn.animate.js', present: function () { return !!mxn.animations; }, label: 'Animated data layers: wind, currents, waves, traffic, ripples, storms, rain, snow, fire, hurricanes, flow arcs, 3D columns -- on every map' }
 };
 
 var STATUS = {

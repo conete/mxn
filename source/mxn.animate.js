@@ -10,8 +10,11 @@
  * map space (a distance along a line, a place inside a polygon), so they stay put while the map pans and zooms.
  *
  * Parameters (all optional): speedField, sizeField (intensity: wave height, magnitude, rain rate ...), colorField
- * (categories or numbers), palette, color, speed (multiplier), density (particles), width, trail (px), direction (deg,
- * for areas), opacity, layerOpacity (how much of the layer's own drawing stays visible).
+ * (categories or numbers), directionField, palette, color, speed (multiplier), density (particles), width, trail (px),
+ * direction (deg, for areas), opacity, layerOpacity (how much of the layer's own drawing stays visible).
+ * Wind, currents and waves draw like a weather map (one field from the features): background (false = only the motion
+ * on the map), backgroundOpacity (0..1), mask (a polygon layer, e.g. land, where the field stops), field (true / false
+ * to force it on or off; by default dense lines and features with a direction use it).
  */
 (function () {
 
@@ -22,20 +25,33 @@ var TAU = Math.PI * 2;
 
 // ------------------------------------------------------------------------------------------------- colours
 
-/** colour ramps, 0..1 */
-var PALETTES = {
-	wind: ['#3d4fc4', '#2c7bb6', '#00a6ca', '#00ccbc', '#90eb9d', '#ffff8c', '#f9d057', '#f29e2e', '#d7191c', '#9e0168'],
-	ocean: ['#0c2c84', '#225ea8', '#1d91c0', '#41b6c4', '#7fcdbb', '#c7e9b4', '#ffffff'],
-	traffic: ['#b91c1c', '#ef4444', '#f97316', '#facc15', '#84cc16', '#22c55e'],
-	heat: ['#fde047', '#fb923c', '#f43f5e', '#be123c', '#7e22ce'],
-	fire: ['#fff7bc', '#fee391', '#fec44f', '#fe9929', '#ec7014', '#cc4c02', '#8c2d04'],
-	storm: ['#e0e7ff', '#a5b4fc', '#818cf8', '#c084fc', '#e879f9', '#f472b6'],
-	ice: ['#e0f2fe', '#bae6fd', '#7dd3fc', '#ffffff'],
-	rain: ['#93c5fd', '#3b82f6', '#1d4ed8', '#312e81'],
-	cool: ['#22d3ee', '#38bdf8', '#818cf8', '#c084fc', '#f472b6'],
-	rainbow: ['#6e40aa', '#4c6edb', '#23abd8', '#1ddfa3', '#52f667', '#aff05b', '#e2b72f', '#ff7847', '#fe4b83', '#be3caf'],
-	mono: ['#ffffff', '#ffffff']
+/** hue (deg), saturation and lightness (%) -> #rrggbb */
+function hsl(h, sat, l) {
+	sat /= 100; l /= 100;
+	var k = function (n) { return (n + h / 30) % 12; }, a = sat * Math.min(l, 1 - l);
+	var f = function (n) { return Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)))); };
+	return '#' + [f(0), f(8), f(4)].map(function (v) { return (v < 16 ? '0' : '') + v.toString(16); }).join('');
+}
+/** colour ramps, 0..1 (mxn's own, as hue / saturation / lightness stops) */
+var PALETTES = {};
+var STOPS = {
+	wind: [[232, 58, 44], [206, 72, 46], [186, 78, 42], [162, 58, 48], [96, 52, 60], [58, 84, 66], [40, 90, 57], [22, 88, 51], [358, 74, 46], [318, 78, 34]],
+	ocean: [[226, 72, 24], [214, 64, 36], [199, 68, 46], [187, 58, 54], [168, 44, 66], [148, 40, 82], [0, 0, 100]],
+	traffic: [[0, 70, 40], [5, 80, 55], [25, 88, 52], [47, 90, 52], [86, 58, 44], [140, 58, 42]],
+	heat: [[52, 94, 62], [29, 94, 58], [348, 84, 58], [339, 74, 42], [274, 64, 43]],
+	fire: [[54, 100, 87], [47, 95, 72], [39, 95, 60], [30, 94, 52], [21, 90, 46], [17, 94, 38], [14, 88, 26]],
+	storm: [[229, 88, 94], [233, 84, 81], [241, 78, 72], [274, 84, 75], [296, 80, 70], [331, 84, 70]],
+	ice: [[199, 88, 94], [200, 84, 85], [201, 84, 74], [0, 0, 100]],
+	rain: [[214, 88, 78], [219, 84, 60], [223, 78, 46], [244, 54, 34]],
+	cool: [[189, 78, 52], [201, 84, 58], [236, 84, 72], [274, 84, 75], [331, 84, 70]],
+	mono: [[0, 0, 100], [0, 0, 100]],
+	currents: [[234, 62, 26], [222, 70, 38], [205, 74, 44], [176, 62, 40], [142, 52, 44], [92, 56, 50], [56, 86, 56], [32, 92, 56]],
+	waves: [[252, 40, 44], [232, 52, 52], [212, 62, 50], [176, 48, 44], [128, 40, 48], [58, 78, 56], [34, 86, 56], [352, 66, 52], [330, 62, 34]]
 };
+Object.keys(STOPS).forEach(function (k) { PALETTES[k] = STOPS[k].map(function (x) { return hsl(x[0], x[1], x[2]); }); });
+// a hue wheel from violet round to pink
+PALETTES.rainbow = [];
+for (var hi = 0; hi < 10; hi++) { PALETTES.rainbow.push(hsl((270 - hi * 34 + 360) % 360, 78, 56)); }
 var STEPS = 24;
 var rampCache = {};
 function hexRgb(h) {
@@ -62,11 +78,11 @@ function css(rgb, a) { return 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + '
 
 // ------------------------------------------------------------------------------------------------- small helpers
 
-/** stable pseudo-random 0..1 from integers */
+/** stable pseudo-random 0..1 from two integers (multiply, shift and xor with mxn's own odd constants) */
 function hash(a, b) {
-	var h = ((a | 0) * 374761393 + (b | 0) * 668265263) | 0;
-	h = (h ^ (h >>> 13)) * 1274126177 | 0;
-	return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+	var x = Math.imul((a | 0) + 0x2f6b3c1d, 0x7a4e9b35) ^ Math.imul((b | 0) - 0x1c3d5a77, 0x3b8e6f2b);
+	x ^= x >>> 15; x = Math.imul(x, 0x5d1f3a97); x ^= x >>> 13; x = Math.imul(x, 0x26c4e9b1); x ^= x >>> 16;
+	return (x >>> 0) / 4294967296;
 }
 function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
 
@@ -241,6 +257,359 @@ A.traffic = {
 	}
 };
 
+// ------------------------------------------------------------------------------------------------- fields (weather-map style)
+
+/*
+ * Wind, currents and waves can draw like a weather map: the features become one smooth field (direction + value) on a
+ * Web Mercator grid, built once -- lines give their own direction, polygons and points the direction of directionField
+ * (degrees from north, the way it flows or travels). Then a coloured background, and particles or wave crests spread
+ * evenly over the field, moving with it.
+ */
+var DEG = Math.PI / 180;
+function lonOf(mx) { return mx * 360 - 180; }
+function latOf(my) { return Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180 / Math.PI; }
+
+/** should this animation use a field? (dense lines, or areas / points with a direction) */
+function wantsField(a) {
+	if (a.o.field === false) { return false; }
+	if (a.o.field === true) { return true; }
+	var lines = 0, dirs = 0, areas = 0;
+	a.items.forEach(function (it) { if (it.kind === 'line') { lines++; } else if (it.dir !== undefined) { dirs++; } if (it.kind === 'polygon') { areas++; } });
+	if (a.type === 'waves') { return lines > 0 || areas > 0 || dirs >= 10; }
+	return lines >= 25 || dirs >= 10 || (areas > 0 && a.o.direction !== undefined);
+}
+
+function buildField(items, def, o, maskFeatures) {
+	var segs = [], areas = [], dots = [], bb = [Infinity, Infinity, -Infinity, -Infinity], total = 0;
+	var grow = function (x, y) { if (x < bb[0]) { bb[0] = x; } if (y < bb[1]) { bb[1] = y; } if (x > bb[2]) { bb[2] = x; } if (y > bb[3]) { bb[3] = y; } };
+	var M = function (c) { return [mxn.util.mercX(c[0]), mxn.util.mercY(c[1])]; };
+	items.forEach(function (it) {
+		var v = def.colorBy === 'size' ? it.sz : it.sp;
+		var deg = it.dir !== undefined ? it.dir : (o.direction !== undefined ? o.direction : null);
+		var dv = deg === null ? null : [Math.sin(deg * DEG), -Math.cos(deg * DEG)];
+		if (it.kind === 'line') {
+			it.ll.forEach(function (path) {
+				for (var i = 1; i < path.length; i++) {
+					var p = M(path[i - 1]), q = M(path[i]), L = Math.sqrt((q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1]));
+					if (!(L > 0)) { continue; }
+					grow(p[0], p[1]); grow(q[0], q[1]); total += L;
+					segs.push(p[0], p[1], q[0], q[1], v);
+				}
+			});
+		}
+		else if (it.kind === 'polygon') {
+			it.ll.forEach(function (poly) {
+				var rings = poly.map(function (r) { return r.map(M); }), b = [Infinity, Infinity, -Infinity, -Infinity];
+				rings[0].forEach(function (c) { grow(c[0], c[1]); b = [Math.min(b[0], c[0]), Math.min(b[1], c[1]), Math.max(b[2], c[0]), Math.max(b[3], c[1])]; });
+				areas.push({ rings: rings, b: b, v: v, d: dv || [1, 0] });
+			});
+		}
+		else if (dv) { it.ll.forEach(function (c) { var m = M(c); grow(m[0], m[1]); dots.push(m[0], m[1], v, dv[0], dv[1]); }); }
+	});
+	if (!isFinite(bb[0])) { return null; }
+	var bw = Math.max(bb[2] - bb[0], 1e-6), bh = Math.max(bb[3] - bb[1], 1e-6), res = Math.max(bw, bh) / 320;
+	// how far a line reaches: about the spacing between the lines (area / length), a few cells at least
+	var spacing = total > 0 ? bw * bh / total : (dots.length ? Math.sqrt(bw * bh / (dots.length / 5)) : res * 4);
+	var reach = clamp(Math.round(0.85 * spacing / res), 2, 12), pad = reach + 1;
+	var F = { x0: bb[0] - pad * res, y0: bb[1] - pad * res, res: res };
+	F.gw = Math.ceil(bw / res) + pad * 2 + 1; F.gh = Math.ceil(bh / res) + pad * 2 + 1;
+	var n = F.gw * F.gh, vx = new Float32Array(n), vy = new Float32Array(n), val = new Float32Array(n), wt = new Float32Array(n);
+	var splat = function (x, y, ux, uy, v, r) {
+		var ci = (x - F.x0) / res - 0.5, cj = (y - F.y0) / res - 0.5;
+		for (var j = Math.max(0, Math.floor(cj - r)); j <= Math.min(F.gh - 1, Math.ceil(cj + r)); j++) {
+			for (var i = Math.max(0, Math.floor(ci - r)); i <= Math.min(F.gw - 1, Math.ceil(ci + r)); i++) {
+				var d2 = ((i - ci) * (i - ci) + (j - cj) * (j - cj)) / (r * r);
+				if (d2 > 1) { continue; }
+				var w = (1 - d2) * (1 - d2), k = j * F.gw + i;
+				vx[k] += ux * w; vy[k] += uy * w; val[k] += v * w; wt[k] += w;
+			}
+		}
+	};
+	for (var s = 0; s < segs.length; s += 5) {
+		var dx = segs[s + 2] - segs[s], dy = segs[s + 3] - segs[s + 1], L = Math.sqrt(dx * dx + dy * dy), steps = Math.max(1, Math.ceil(L / res));
+		for (var q = 0; q < steps; q++) { splat(segs[s] + dx * (q + 0.5) / steps, segs[s + 1] + dy * (q + 0.5) / steps, dx / L, dy / L, segs[s + 4], reach); }
+	}
+	for (var d = 0; d < dots.length; d += 5) { splat(dots[d], dots[d + 1], dots[d + 3], dots[d + 4], dots[d + 2], reach * 1.5); }
+	areas.forEach(function (ar) {
+		for (var j = Math.max(0, Math.floor((ar.b[1] - F.y0) / res)); j <= Math.min(F.gh - 1, Math.ceil((ar.b[3] - F.y0) / res)); j++) {
+			for (var i = Math.max(0, Math.floor((ar.b[0] - F.x0) / res)); i <= Math.min(F.gw - 1, Math.ceil((ar.b[2] - F.x0) / res)); i++) {
+				var c = [F.x0 + (i + 0.5) * res, F.y0 + (j + 0.5) * res];
+				if (!mxn.geo.inRing(c, ar.rings[0])) { continue; }
+				var hole = false;
+				for (var h = 1; h < ar.rings.length; h++) { if (mxn.geo.inRing(c, ar.rings[h])) { hole = true; break; } }
+				if (hole) { continue; }
+				var k = j * F.gw + i;
+				vx[k] += ar.d[0]; vy[k] += ar.d[1]; val[k] += ar.v; wt[k] += 1;
+			}
+		}
+	});
+	if (areas.length) { smooth(F, vx, vy, val, wt, Math.max(2, Math.round(reach * 0.8))); }
+	if (segs.length) { fillGaps(F, vx, vy, val, wt, 10); }
+	if (maskFeatures && maskFeatures.length) { applyMask(F, wt, maskFeatures, M); }
+	var filled = [];
+	for (var k = 0; k < n; k++) {
+		if (wt[k] > 0) { var m = Math.sqrt(vx[k] * vx[k] + vy[k] * vy[k]) || 1; vx[k] /= m; vy[k] /= m; val[k] /= wt[k]; filled.push(wt[k]); }
+	}
+	if (!filled.length) { return null; }
+	filled.sort(function (a, b) { return a - b; });
+	F.vx = vx; F.vy = vy; F.val = val; F.wt = wt; F.edge = filled[Math.floor(filled.length / 2)] * 0.4;
+	return F;
+}
+
+/** small holes between the lines take the average of their filled neighbours (a few passes): a continuous field */
+function fillGaps(F, vx, vy, val, wt, passes) {
+	var gw = F.gw, gh = F.gh;
+	for (var pass = 0; pass < passes; pass++) {
+		var add = [];
+		for (var j = 1; j < gh - 1; j++) {
+			for (var i = 1; i < gw - 1; i++) {
+				var k = j * gw + i;
+				if (wt[k] > 0) { continue; }
+				var n = 0, sx = 0, sy = 0, sv = 0, sw = 0;
+				for (var dj = -1; dj <= 1; dj++) {
+					for (var di = -1; di <= 1; di++) {
+						var q = k + dj * gw + di;
+						if (wt[q] > 0) { n++; var w = wt[q]; sx += vx[q] / w * w; sy += vy[q] / w * w; sv += val[q] / w * w; sw += w; }
+					}
+				}
+				if (n >= 3) { add.push(k, sx, sy, sv, sw); }
+			}
+		}
+		// the sums are weighted like the splats: what the neighbours hold, at a third of their weight
+		for (var a = 0; a < add.length; a += 5) { var kk = add[a], f = add[a + 4]; wt[kk] = f / 3; vx[kk] = add[a + 1] / 3; vy[kk] = add[a + 2] / 3; val[kk] = add[a + 3] / 3; }
+		if (!add.length) { break; }
+	}
+}
+
+/** clear the cells inside the mask polygons (land, for a sea): the field keeps to the coast */
+function applyMask(F, wt, feats, M) {
+	feats.forEach(function (f) {
+		var g = f.geometry;
+		if (!g || !/Polygon/.test(g.type)) { return; }
+		(g.type === 'Polygon' ? [g.coordinates] : g.coordinates).forEach(function (poly) {
+			var ring = poly[0].map(M), b = [Infinity, Infinity, -Infinity, -Infinity];
+			ring.forEach(function (c) { b = [Math.min(b[0], c[0]), Math.min(b[1], c[1]), Math.max(b[2], c[0]), Math.max(b[3], c[1])]; });
+			for (var wrap = -1; wrap <= 1; wrap++) {
+				var i0 = Math.max(0, Math.floor((b[0] + wrap - F.x0) / F.res)), i1 = Math.min(F.gw - 1, Math.ceil((b[2] + wrap - F.x0) / F.res));
+				var j0 = Math.max(0, Math.floor((b[1] - F.y0) / F.res)), j1 = Math.min(F.gh - 1, Math.ceil((b[3] - F.y0) / F.res));
+				for (var j = j0; j <= j1; j++) {
+					for (var i = i0; i <= i1; i++) {
+						var k = j * F.gw + i;
+						if (wt[k] > 0 && mxn.geo.inRing([F.x0 + (i + 0.5) * F.res - wrap, F.y0 + (j + 0.5) * F.res], ring)) { wt[k] = 0; }
+					}
+				}
+			}
+		});
+	});
+}
+
+/** blur the sums of an area field (two box passes, radius r cells) so neighbouring cells blend; empty cells stay empty */
+function smooth(F, vx, vy, val, wt, r) {
+	var gw = F.gw, gh = F.gh, n = gw * gh, keep = new Uint8Array(n);
+	for (var k = 0; k < n; k++) { keep[k] = wt[k] > 0 ? 1 : 0; }
+	[vx, vy, val, wt].forEach(function (arr) {
+		var tmpA = new Float32Array(n);
+		for (var pass = 0; pass < 2; pass++) {
+			for (var j = 0; j < gh; j++) {   // rows
+				var acc = 0, cnt = 0;
+				for (var i = -r; i < gw + r; i++) {
+					if (i + r < gw) { acc += arr[j * gw + i + r]; cnt++; }
+					if (i - r - 1 >= 0) { acc -= arr[j * gw + i - r - 1]; cnt--; }
+					if (i >= 0 && i < gw) { tmpA[j * gw + i] = acc / (2 * r + 1); }
+				}
+			}
+			for (var i2 = 0; i2 < gw; i2++) {   // columns
+				var acc2 = 0;
+				for (var j2 = -r; j2 < gh + r; j2++) {
+					if (j2 + r < gh) { acc2 += tmpA[(j2 + r) * gw + i2]; }
+					if (j2 - r - 1 >= 0) { acc2 -= tmpA[(j2 - r - 1) * gw + i2]; }
+					if (j2 >= 0 && j2 < gh) { arr[j2 * gw + i2] = acc2 / (2 * r + 1); }
+				}
+			}
+		}
+	});
+	// the blurred sums reach a little over the coast: cells that were empty stay empty
+	for (var q = 0; q < n; q++) { if (!keep[q]) { wt[q] = 0; } }
+}
+
+/** direction (unit, Mercator) and value at a Mercator point: [ux, uy, value], or null outside the field */
+function sampleField(F, mx, my, out) {
+	for (var wi = 0; wi < 3; wi++) {
+		var wrap = wi === 0 ? 0 : (wi === 1 ? -1 : 1);   // this world first, then its neighbours (across the antimeridian)
+		var fx = (mx + wrap - F.x0) / F.res - 0.5, fy = (my - F.y0) / F.res - 0.5;
+		if (fx < 0 || fy < 0 || fx > F.gw - 1 || fy > F.gh - 1) { continue; }
+		var i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j, sx = 0, sy = 0, sv = 0, sw = 0;
+		for (var c = 0; c < 4; c++) {
+			var ii = i + (c & 1), jj = j + (c >> 1);
+			if (ii >= F.gw || jj >= F.gh) { continue; }
+			var k = jj * F.gw + ii;
+			if (!(F.wt[k] > 0)) { continue; }
+			var b = ((c & 1) ? tx : 1 - tx) * ((c >> 1) ? ty : 1 - ty);
+			sx += F.vx[k] * b; sy += F.vy[k] * b; sv += F.val[k] * b; sw += b;
+		}
+		if (sw < 0.3) { return null; }
+		var m = Math.sqrt(sx * sx + sy * sy) || 1;
+		out[0] = sx / m; out[1] = sy / m; out[2] = sv / sw;
+		return out;
+	}
+	return null;
+}
+
+/** the field as a soft coloured image under the particles (north-up and rotated maps; tilted and 3D views skip it) */
+function drawFieldBackground(ctx, F, pr, pal, alpha) {
+	if (!pr.aff || !(alpha > 0)) { return; }
+	var key = pal + alpha;
+	if (F.bgKey !== key) {
+		var c = F.bg || (F.bg = document.createElement('canvas'));
+		c.width = F.gw; c.height = F.gh;
+		var g = c.getContext('2d'), img = g.createImageData(F.gw, F.gh), ramp = rampOf(pal);
+		for (var k = 0; k < F.gw * F.gh; k++) {
+			if (!(F.wt[k] > 0)) { continue; }
+			var rgb = ramp[bucket(F.val[k])];
+			img.data[k * 4] = rgb[0]; img.data[k * 4 + 1] = rgb[1]; img.data[k * 4 + 2] = rgb[2];
+			// full colour inside, half at the edge (the image is drawn smoothed, so the edge is soft)
+			var gw = F.gw, inside = k % gw > 0 && k % gw < gw - 1 && F.wt[k - 1] > 0 && F.wt[k + 1] > 0 && F.wt[k - gw] > 0 && F.wt[k + gw] > 0;
+			img.data[k * 4 + 3] = Math.round(255 * alpha * (inside ? 1 : 0.45));
+		}
+		g.putImageData(img, 0, 0);
+		F.bgKey = key;
+	}
+	var A = pr.aff, x0 = F.x0 + Math.round(A.mx0 - (F.x0 + F.gw * F.res / 2));   // the copy nearest the view
+	ctx.save();
+	ctx.imageSmoothingEnabled = true;
+	if ('imageSmoothingQuality' in ctx) { ctx.imageSmoothingQuality = 'high'; }
+	ctx.transform(A.ax * F.res, A.ay * F.res, A.bx * F.res, A.by * F.res, A.ox + A.ax * (x0 - A.mx0) + A.bx * (F.y0 - A.my0), A.oy + A.ay * (x0 - A.mx0) + A.by * (F.y0 - A.my0));
+	ctx.drawImage(F.bg, 0, 0);
+	ctx.restore();
+}
+
+/** the field of an animation (built once); 'wait' while its mask layer is still loading */
+function fieldOf(a) {
+	if (a.field !== undefined) { return a.field; }
+	var m = a.o.mask, feats = null;
+	if (m) {
+		var layer = typeof m === 'string' ? a.layer.map.getDataLayer(m) : (m.features && m.ready !== undefined ? m : null);
+		if (layer) {
+			if (!layer.features || !layer.features.features.length) {
+				if (!a.maskWait && layer.ready) { a.maskWait = true; layer.ready.then(function () { a.field = undefined; a.maskWait = false; }); }
+				return 'wait';
+			}
+			feats = layer.features.features;
+		}
+		else if (m.type === 'FeatureCollection') { feats = m.features; }
+	}
+	a.field = buildField(a.items, a.def, a.o, feats);
+	return a.field;
+}
+var fout = [0, 0, 0];
+/** a new place for a particle: a random point of the screen inside the field */
+function respawn(p, F, env) {
+	for (var tries = 0; tries < 4; tries++) {
+		var m = env.pr.unxy(Math.random() * env.w, Math.random() * env.h);
+		if (m && sampleField(F, m[0], m[1], fout)) { p.x = m[0]; p.y = m[1]; p.h = [m[0], m[1]]; p.age = 0; p.dead = false; return true; }
+	}
+	p.dead = true;
+	return false;
+}
+
+/** nullschool-style flow: particles everywhere in the field, thin trails, over a coloured background */
+function fieldFlow(cfg) {
+	return function (ctx, a, t, dt, o, env) {
+		var F = fieldOf(a);
+		if (F === 'wait') { return true; }
+		if (!F) { return false; }
+		var pal = o.palette || a.def.palette, bg = o.background === false || !env.pr.aff ? 0 : cfg.bg * (o.backgroundOpacity !== undefined ? Number(o.backgroundOpacity) : 1);   // 3D views: no background, coloured particles
+		drawFieldBackground(ctx, F, env.pr, pal, bg);
+		var pr = env.pr, scale = pr.scale, K = Math.round(cfg.tail * (o.trail ? o.trail / 30 : 1));
+		var n = Math.round(clamp(env.w * env.h / cfg.area * o.density, 150, pr.per ? cfg.max / 3 : cfg.max));
+		var P = particles(a.state, 'field', n, function () { return { dead: true, life: cfg.life * (0.5 + Math.random()) }; });
+		var white = bg > 0 && !o.color, b = new Batch(), w = o.width || cfg.width * (white ? 1 : 1.35);   // a little thicker on the bare map
+		P.forEach(function (p) {
+			if (dt > 0) {
+				if (p.dead || p.age > p.life) { p.life = cfg.life * (0.5 + Math.random()); if (!respawn(p, F, env)) { return; } }
+				var s = sampleField(F, p.x, p.y, fout);
+				if (!s) { p.dead = true; return; }
+				var v = (cfg.v0 + cfg.v1 * s[2]) * o.speed;
+				p.x += s[0] * v * dt / scale; p.y += s[1] * v * dt / scale; p.age += dt; p.v = s[2];
+				// the trail: a point every 40 ms (the head always where the particle is), so it is as long as the speed
+				p.ht = (p.ht || 0) + dt;
+				if (p.ht >= 0.04 || p.h.length < 4) { p.ht = 0; p.h.push(p.x, p.y); if (p.h.length > K * 2) { p.h.splice(0, 2); } }
+				else { p.h[p.h.length - 2] = p.x; p.h[p.h.length - 1] = p.y; }
+			}
+			if (p.dead || !p.h || p.h.length < 4) { return; }
+			var key = white ? '#:#ffffff' : (o.color ? '#:' + o.color : pal + ':' + bucket(p.v)), prev = pr.mxy(p.h[0], p.h[1]), steps = p.h.length / 2 - 1;
+			for (var i = 1; i <= steps; i++) {
+				var q = pr.mxy(p.h[i * 2], p.h[i * 2 + 1]);
+				if (prev && q) { b.seg(key + '|' + Math.max(1, Math.round(i / steps * 4)) + '|' + w, prev[0], prev[1], q[0], q[1]); }
+				prev = q;
+			}
+		});
+		ctx.lineCap = 'round';
+		b.flush(ctx, tailStyle(4, white ? 0.78 : 0.95));
+		return true;
+	};
+}
+
+/** Ventusky-style sea: wave crests (bright crescents, convex the way they travel) drifting over the wave-height colours */
+function fieldWaves(ctx, a, t, dt, o, env) {
+	var F = fieldOf(a);
+	if (F === 'wait') { return true; }
+	if (!F) { return false; }
+	var pal = o.palette || 'waves', bg = o.background === false || !env.pr.aff ? 0 : 0.6 * (o.backgroundOpacity !== undefined ? Number(o.backgroundOpacity) : 1);
+	drawFieldBackground(ctx, F, env.pr, pal, bg);
+	var pr = env.pr, scale = pr.scale, size = o.size ? Number(o.size) : 1;
+	var n = Math.round(clamp(env.w * env.h / 2300 * o.density, 40, pr.per ? 300 : 900));
+	var P = particles(a.state, 'crests', n, function () { return { dead: true, life: 2 + Math.random() * 2.5, swell: Math.random() < 0.35 }; });
+	var crest = {}, swell = {};
+	var add = function (g, lvl, item) { (g[lvl] = g[lvl] || []).push(item); };
+	P.forEach(function (p) {
+		if (dt > 0) {
+			if (p.dead || p.age > p.life) { p.life = 2 + Math.random() * 2.5; if (!respawn(p, F, env)) { return; } }
+			var s = sampleField(F, p.x, p.y, fout);
+			if (!s) { p.dead = true; return; }
+			var v = (5 + 16 * s[2]) * o.speed * (0.8 + 0.2 * Math.sin(t + p.life));
+			p.x += s[0] * v * dt / scale; p.y += s[1] * v * dt / scale; p.age += dt;
+			p.v = s[2]; p.ux = s[0]; p.uy = s[1];
+		}
+		if (p.dead || p.ux === undefined) { return; }
+		var c = pr.mxy(p.x, p.y), e = pr.mxy(p.x + p.ux * 4 / scale, p.y + p.uy * 4 / scale);
+		if (!c || !e) { return; }
+		var dx = e[0] - c[0], dy = e[1] - c[1], dl = Math.sqrt(dx * dx + dy * dy) || 1;
+		dx /= dl; dy /= dl;
+		var fade = Math.pow(Math.sin(Math.PI * clamp(p.age / p.life, 0, 1)), 0.8), L = (5 + 18 * p.v) * size, ang = Math.atan2(dy, dx);
+		var lvl = Math.max(1, Math.round(fade * 8)) + (bg > 0 ? '' : '|' + bucket(p.v));   // no background: crests in the height colour
+		// the crest: arcs round a centre behind it, so the line bulges the way the wave travels
+		add(crest, lvl, [c[0] - dx * L * 0.7, c[1] - dy * L * 0.7, L, ang]);
+		if (p.swell && p.v > 0.25) {
+			for (var k = 1; k <= 3; k++) { add(swell, lvl, [c[0] - dx * (L * 0.7 + k * 3.2), c[1] - dy * (L * 0.7 + k * 3.2), L * 0.45, ang]); }
+		}
+	});
+	ctx.lineCap = 'round';
+	var ramp = rampOf(pal);
+	var stroke = function (groups, layers) {
+		Object.keys(groups).forEach(function (key) {
+			var part = key.split('|'), lvl = part[0], tint = part.length > 1 ? ramp[+part[1]] : null;
+			layers.forEach(function (ly0) {
+				var ly = ly0;
+				if (tint && ly0.color.indexOf('255,255,255') >= 0) { ly = { r: ly0.r, span: ly0.span, w: ly0.w, a: Math.min(1, ly0.a * 1.1), color: 'rgba(' + tint.join(',') + ',A)' }; }
+				ctx.beginPath();
+				groups[key].forEach(function (m) {
+					var r = m[2] * ly.r;
+					ctx.moveTo(m[0] + r * Math.cos(m[3] - ly.span), m[1] + r * Math.sin(m[3] - ly.span));
+					ctx.arc(m[0], m[1], r, m[3] - ly.span, m[3] + ly.span);
+				});
+				if (tint && ly0 === layers[layers.length - 1]) {   // a dark edge so coloured crests read on any basemap
+					ctx.strokeStyle = 'rgba(15,23,42,' + (0.35 * (+lvl / 8)) + ')'; ctx.lineWidth = ly.w + 1.6; ctx.stroke();
+				}
+				ctx.strokeStyle = ly.color.replace('A', String(Math.round(ly.a * (+lvl / 8) * 1000) / 1000)); ctx.lineWidth = ly.w; ctx.stroke();
+			});
+		});
+	};
+	stroke(swell, [{ r: 1, span: 0.75, w: 1.3, a: 0.5, color: 'rgba(25,18,45,A)' }]);
+	stroke(crest, [{ r: 0.74, span: 0.9, w: 1.4, a: 0.22, color: 'rgba(255,255,255,A)' }, { r: 0.87, span: 0.95, w: 1.8, a: 0.5, color: 'rgba(255,255,255,A)' }, { r: 1, span: 1, w: 2.3, a: 0.95, color: 'rgba(255,255,255,A)' }]);
+	return true;
+}
+
 /** particles along lines, swirling around points, drifting across polygons: wind and currents */
 function windDraw(cfg) {
 	return function (ctx, items, t, dt, o, env) {
@@ -295,24 +664,32 @@ function windDraw(cfg) {
 		b.flush(ctx, tailStyle(4, 0.95));
 	};
 }
+/** the field drawing when the data suits it (dense lines, directions), else the per-feature one */
+function withField(fieldDraw, plain) {
+	return function (ctx, items, t, dt, o, env) {
+		if (env.anim && wantsField(env.anim) && fieldDraw(ctx, env.anim, t, dt, o, env)) { return; }
+		plain(ctx, items, t, dt, o, env);
+	};
+}
 A.wind = {
-	label: 'Wind', description: 'Wind particles stream along the lines (streamlines), swirl around points (cyclones) and drift across areas.',
-	palette: 'wind', colorBy: 'speed', fields: { speedField: 'wind speed (colour and pace)', sizeField: 'swirl size (points)' },
+	label: 'Wind', description: 'Wind like a weather map: particles flow everywhere over the wind-speed colours (streamlines, or areas and points with a direction); a few lines get particles along them, points swirl (cyclones).',
+	palette: 'wind', colorBy: 'speed', fields: { speedField: 'wind speed (colour and pace)', directionField: 'direction (areas, points)', sizeField: 'swirl size (points)' },
 	geometries: ['line', 'point', 'polygon'], layerOpacity: 0,
-	draw: windDraw({ v0: 25, v1: 150, trail: 0.42, width: 1.6, density: 1, max: 2600 })
+	draw: withField(fieldFlow({ v0: 24, v1: 140, tail: 8, life: 2.8, area: 260, max: 2600, width: 1.3, bg: 0.45 }), windDraw({ v0: 25, v1: 150, trail: 0.42, width: 1.6, density: 1, max: 2600 }))
 };
 A.currents = {
-	label: 'Ocean currents', description: 'Slow, long particle trails in ocean colours (currents, rivers, any flow field).',
-	palette: 'ocean', colorBy: 'speed', fields: { speedField: 'current speed', sizeField: 'swirl size (points)' },
+	label: 'Ocean currents', description: 'Currents like nullschool: slow, long trails flowing over the speed colours (streamlines, or areas with a direction); mask keeps them off the land.',
+	palette: 'currents', colorBy: 'speed', fields: { speedField: 'current speed', directionField: 'direction (areas, points)', sizeField: 'swirl size (points)' },
 	geometries: ['line', 'point', 'polygon'], layerOpacity: 0,
-	draw: windDraw({ v0: 10, v1: 60, trail: 1.1, width: 1.3, density: 0.8, max: 2200 })
+	draw: withField(fieldFlow({ v0: 12, v1: 70, tail: 12, life: 4, area: 230, max: 3000, width: 1.2, bg: 0.55 }), windDraw({ v0: 10, v1: 60, trail: 1.1, width: 1.3, density: 0.8, max: 2200 }))
 };
 
 A.waves = {
-	label: 'Waves', description: 'Moving swell: lines become travelling waves (height from a field), areas fill with moving crests, points send out rings.',
-	palette: 'ocean', colorBy: 'size', fields: { sizeField: 'wave height', speedField: 'wave speed / period' },
-	geometries: ['line', 'polygon', 'point'], layerOpacity: 0.25,
-	draw: function (ctx, items, t, dt, o) {
+	label: 'Waves', description: 'A sea like a weather map: wave crests drift the way the waves travel (along the lines, or directionField), as big as the wave height, over the height colours.',
+	palette: 'waves', colorBy: 'size', fields: { sizeField: 'wave height (crest size, colour)', speedField: 'wave speed / period', directionField: 'direction of travel (areas, points)' },
+	geometries: ['line', 'polygon', 'point'], layerOpacity: 0,
+	draw: function (ctx, items, t, dt, o, env) {
+		if (env.anim && wantsField(env.anim) && fieldWaves(ctx, env.anim, t, dt, o, env)) { return; }
 		ctx.lineJoin = 'round'; ctx.lineCap = 'round';
 		items.forEach(function (it) {
 			var rgb = rgbOf(it), A0 = 2 + 9 * it.sz, lam = 24 + 34 * it.sz, om = TAU * (0.35 + 0.8 * it.sp) * o.speed, w = o.width || 2;
@@ -731,10 +1108,14 @@ function projector(ms, w, h) {
 	var sig;
 	if (per) {
 		var q = function (o) { return o ? [o.x, o.y] : [0, 0]; };
-		sig = 'p' + q(a).concat(q(b), q(cc), [z, pitch]).map(function (v) { return Math.round(v * 4) / 4; }).join(',');
-		return { per: true, sig: sig, pitch: pitch, lon0: c.lon, xy: function (lon, lat) { var q = P(lat, lon); return q ? [q.x, q.y] : null; } };
+		// the centre's coordinates too: when the map pans, the centre stays in the middle of the screen
+		sig = 'p' + q(a).concat(q(b), q(cc), [z, pitch]).map(function (v) { return Math.round(v * 4) / 4; }).join(',') + '@' + mx0.toFixed(9) + ',' + my0.toFixed(9);
+		var sc = b && a ? Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)) / d : 256 * Math.pow(2, z);
+		return { per: true, sig: sig, pitch: pitch, lon0: c.lon, scale: sc || 256 * Math.pow(2, z), xy: function (lon, lat) { var q = P(lat, lon); return q ? [q.x, q.y] : null; },
+			mxy: function (mx, my) { var q = P(latOf(my), lonOf(mx)); return q ? [q.x, q.y] : null; },
+			unxy: function (x, y) { var g = ms.pixelToLatLon(x, y); return g && isFinite(g.lat) ? [mxn.util.mercX(g.lon) + Math.round(mx0 - mxn.util.mercX(g.lon)), mxn.util.mercY(g.lat)] : null; } };
 	}
-	sig = 'a' + [a.x, a.y, ax, ay, bx, by].map(function (v) { return Math.round(v * 8) / 8; }).join(',');
+	sig = 'a' + [a.x, a.y, ax, ay, bx, by].map(function (v) { return Math.round(v * 8) / 8; }).join(',') + '@' + mx0.toFixed(9) + ',' + my0.toFixed(9);
 	// a north-up view wider than the world shows copies of it: draw the animation on each copy too
 	var copies = [0];
 	if (Math.abs(ay) < 1e-6 && Math.abs(bx) < 1e-6 && ax > 0 && ax < w * 2) {
@@ -743,7 +1124,11 @@ function projector(ms, w, h) {
 			if (a.x + ax * (k - 0.5) < w) { copies.push(ax * k); }
 		}
 	}
-	return { per: false, sig: sig, pitch: pitch, copies: copies, lon0: c.lon, xy: function (lon, lat, raw) {
+	var det = ax * by - bx * ay;
+	return { per: false, sig: sig, pitch: pitch, copies: copies, lon0: c.lon, scale: Math.sqrt(ax * ax + ay * ay), aff: { ax: ax, ay: ay, bx: bx, by: by, ox: a.x, oy: a.y, mx0: mx0, my0: my0 },
+		mxy: function (mx, my) { return [a.x + ax * (mx - mx0) + bx * (my - my0), a.y + ay * (mx - mx0) + by * (my - my0)]; },
+		unxy: function (x, y) { var dx = x - a.x, dy = y - a.y; return [mx0 + (by * dx - bx * dy) / det, my0 + (ax * dy - ay * dx) / det]; },
+		xy: function (lon, lat, raw) {
 		var dx = mxn.util.mercX(lon) - mx0, dy = mxn.util.mercY(lat) - my0;
 		if (!raw) { if (dx > 0.5) { dx -= 1; } else if (dx < -0.5) { dx += 1; } }
 		return [a.x + ax * dx + bx * dy, a.y + ay * dx + by * dy];
@@ -869,7 +1254,7 @@ function runner(ms) {
 		if (!pr) { return; }
 		R.list.forEach(function (a) {
 			if (a.paused || a.layer.visible === false || (a.layer.inZoomRange && !a.layer.inZoomRange())) { return; }
-			if (a.dirty) { a.items = itemsOf(a.features(), a.def, a.o); a.dirty = false; a.sig = null; }
+			if (a.dirty) { a.items = itemsOf(a.features(), a.def, a.o); a.dirty = false; a.sig = null; a.field = undefined; a.state = {}; }
 			if (a.sig !== pr.sig || a.w !== w || a.h !== h) {
 				a.items.forEach(function (it) { project(it, pr, w, h); });
 				a.sig = pr.sig; a.w = w; a.h = h;
@@ -879,7 +1264,7 @@ function runner(ms) {
 				ctx.save();
 				ctx.globalAlpha = a.o.opacity;
 				if (copies[c]) { ctx.translate(copies[c], 0); }
-				try { a.def.draw(ctx, vis, t - a.t0, c ? 0 : dt, a.o, { w: w, h: h, pitch: pr.pitch, state: a.state, ms: ms }); }
+				try { a.def.draw(ctx, vis, t - a.t0, c ? 0 : dt, a.o, { w: w, h: h, pitch: pr.pitch, state: a.state, ms: ms, pr: pr, anim: a }); }
 				catch (e) { if (window.console) { console.error('mxn animation ' + a.type + ': ' + e.message); } a.stop(); ctx.restore(); break; }
 				ctx.restore();
 			}

@@ -408,7 +408,12 @@ mxn.symbols = {
 
 /** colour ramps (ColorBrewer-like, colour-blind safe first) used by classify() and heatmap() */
 mxn.ramps = {
-	categorical: ['#4e79a7', '#f28e2b', '#e15759', '#76b7b2', '#59a14f', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#bab0ac'],
+	// ten hues far apart, mid lightness (mxn's own: hue / saturation / lightness)
+	categorical: [[212, 48, 48], [30, 86, 56], [356, 70, 58], [174, 34, 56], [112, 40, 46], [48, 76, 58], [292, 26, 58], [342, 80, 78], [24, 22, 46], [30, 8, 70]].map(function (x) {
+		var sat = x[1] / 100, l = x[2] / 100, a = sat * Math.min(l, 1 - l);
+		var f = function (n) { var k = (n + x[0] / 30) % 12; var v = Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); return (v < 16 ? '0' : '') + v.toString(16); };
+		return '#' + f(0) + f(8) + f(4);
+	}),
 	sequential: function (from, to, n) {
 		var a = mxn.util.parseColor(from), b = mxn.util.parseColor(to), out = [];
 		for (var i = 0; i < n; i++) {

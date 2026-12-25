@@ -175,7 +175,10 @@ layer.stopAnimation();                                             // mxn.animat
 Types: `flow`, `traffic`, `wind`, `currents`, `waves`, `ripple`, `lightning`, `rain`, `snow`, `fire`, `pulse`, `hurricane`,
 `arcs`, `columns`, `march` — each draws points, lines and polygons. Parameters: `speedField`, `sizeField`, `colorField`
 (categories or numbers), `directionField`, `palette` (`wind`, `ocean`, `traffic`, `heat`, `fire`, `storm` …), `color`,
-`speed`, `density`, `width`, `trail`, `direction`, `opacity`, `layerOpacity`. One canvas over the map draws every animated
+`speed`, `density`, `width`, `trail`, `direction`, `opacity`, `layerOpacity`. Wind, currents and waves draw like a
+weather map — the features become one field, with a coloured background and particles or wave crests everywhere:
+`background: false` keeps only the motion on your basemap, `backgroundOpacity` lightens it, `mask: landLayer` stops the
+field at the coast. One canvas over the map draws every animated
 layer through the engine's own projection (`map.latLonToPixel`), so it works on 2D, rotated, tilted and 3D views (Cesium's
 globe, ArcGIS's scene) alike, with no WebGL. Sample data for every type is in `examples/data/anim-*.geojson`
 (`tools/gen-anim-data.mjs`: synthetic weather, USGS earthquakes, OpenStreetMap roads of Singapore).

@@ -138,7 +138,7 @@ window.mxnToolsPanel = function (map, opts) {
 		selectFeatures: { where: 'pop_max > 5000000' }, selectByAttribute: { field: 'name', value: 'Singapore' },
 		filterFeatures: { where: 'pop_max > 1000000' }, heatmap: { fromColor: '#fde047', toColor: '#dc2626', radius: 30 },
 		classifyLayer: {}, bufferSelection: { distance: 50, unit: 'km', color: '#0ea5e9' },
-		spatialQuery: { nearLayer: 'Cities', distance: 400, nearWhere: "name = 'Singapore'" }, animateLayer: { type: 'columns', sizeField: 'pop_max', speed: 1 },
+		spatialQuery: { nearLayer: 'Cities', distance: 400, nearWhere: "name = 'Singapore'" }, animateLayer: { type: 'columns', sizeField: 'pop_max', speed: 1, background: true },
 		drawPoint: { symbol: 'star', color: '#e11d48', size: 20 }, drawLine: { color: '#2563eb', width: 4, dashed: false, arrow: true },
 		drawPolyline: { color: '#16a34a', width: 4, dashed: true, arrow: false },
 		drawPolygon: { fillColor: '#f59e0b', fillOpacity: 35, outlineColor: '#b45309', outlineWidth: 2 }, drawCircle: { color: '#7c3aed' },
@@ -149,9 +149,9 @@ window.mxnToolsPanel = function (map, opts) {
 	/** ready-made data for the animations (examples/data/anim-*.geojson): pick one in the Animate Layer pop-up */
 	var ANIM_SAMPLES = [
 		{ label: 'Wind -- global streamlines', url: 'data/anim-wind-streamlines.geojson', name: 'Wind', view: [20, 0, 2], type: 'wind', speedField: 'speed_ms', palette: 'wind' },
-		{ label: 'Ocean currents', url: 'data/anim-ocean-currents.geojson', name: 'Ocean currents', view: [28, -45, 3], type: 'currents', speedField: 'speed_ms', palette: 'ocean' },
-		{ label: 'Sea swell -- lines', url: 'data/anim-sea-swell.geojson', name: 'Sea swell', view: [-25, 40, 3], type: 'waves', sizeField: 'wave_height_m', speedField: 'period_s' },
-		{ label: 'Sea state -- areas', url: 'data/anim-sea-state.geojson', name: 'Sea state', view: [-10, -150, 2], type: 'waves', sizeField: 'wave_height_m', speedField: 'period_s', directionField: 'dir_deg', style: { color: '#0369a1', fillOpacity: 0.08, width: 0.5 } },
+		{ label: 'Ocean currents', url: 'data/anim-ocean-currents.geojson', name: 'Ocean currents', view: [28, -45, 3], type: 'currents', speedField: 'speed_ms', palette: 'currents', mask: true },
+		{ label: 'Sea swell -- lines', url: 'data/anim-sea-swell.geojson', name: 'Sea swell', view: [48, -25, 4], type: 'waves', sizeField: 'wave_height_m', speedField: 'period_s', mask: true },
+		{ label: 'Sea state -- areas', url: 'data/anim-sea-state.geojson', name: 'Sea state', view: [-35, 40, 3], type: 'waves', sizeField: 'wave_height_m', speedField: 'period_s', directionField: 'dir_deg', mask: true },
 		{ label: 'Traffic -- Singapore roads (speed)', url: 'data/anim-sg-traffic.geojson', name: 'Traffic', view: [1.33, 103.84, 12], type: 'traffic', speedField: 'speed_kmh', palette: 'traffic' },
 		{ label: 'Flow -- Singapore roads by class', url: 'data/anim-sg-traffic.geojson', name: 'Road flow', view: [1.33, 103.84, 12], type: 'flow', speedField: 'speed_kmh', colorField: 'road_class' },
 		{ label: 'Hurricanes now -- points', url: 'data/anim-storms-now.geojson', name: 'Storms', view: [5, 100, 2], type: 'hurricane', sizeField: 'radius_km', speedField: 'wind_kt', palette: 'storm' },
@@ -313,10 +313,10 @@ window.mxnToolsPanel = function (map, opts) {
 		});
 		if (window.VB && VB.modal) { VB.modal(modal).close(); }
 		var smp = c.name === 'animateLayer' && form.getAttribute('data-sample') ? ANIM_SAMPLES[+form.getAttribute('data-sample')] : null;
-		if (smp && smp.directionField && args[1] && args[1] !== 'reveal') {
+		if (smp && (smp.directionField || smp.mask) && args[1] && args[1] !== 'reveal') {
 			// the sample's extra settings (direction of the swell ...): the layer method takes them all
 			try {
-				map.getDataLayer(args[0]).animate(args[1], { speedField: args[2], sizeField: args[3], colorField: args[4], palette: args[5], speed: args[6], directionField: smp.directionField });
+				map.getDataLayer(args[0]).animate(args[1], { speedField: args[2], sizeField: args[3], colorField: args[4], palette: args[5], speed: args[6], background: args[7] === false ? false : undefined, directionField: smp.directionField, mask: smp.mask ? 'Land' : undefined });
 				notify(words(c.name), show({ layer: args[0], animation: args[1] }), 'success', true);
 			} catch (err) { notify(words(c.name), err.message, 'danger'); }
 			return;
@@ -348,11 +348,14 @@ window.mxnToolsPanel = function (map, opts) {
 		var smp = ANIM_SAMPLES[k];
 		if (!smp) { form.removeAttribute('data-sample'); return; }
 		var l = map.getDataLayer(smp.name);
+		if (smp.mask && !map.getDataLayer('Land')) {   // the coasts of the sea: the waves and currents stay off the land
+			map.addData({ type: 'geojson', url: 'data/world-countries.geojson', name: 'Land', style: { color: '#475569', width: 0.6, fillOpacity: 0 }, popup: false });
+		}
 		if (!l && smp.url) { l = map.addData({ type: 'geojson', url: smp.url, name: smp.name, style: smp.style || {}, popup: true }); }
 		if (!l) { notify('Sample', 'No layer "' + smp.name + '" on the map', 'danger'); return; }
 		var go = function () {
 			if (smp.view) { map.setCenterAndZoom(new mxn.LatLonPoint(smp.view[0], smp.view[1]), smp.view[2]); }
-			render(c0, { layer: smp.name, type: smp.type, speedField: smp.speedField || '', sizeField: smp.sizeField || '', colorField: smp.colorField || '', palette: smp.palette || '', speed: 1 }, k);
+			render(c0, { layer: smp.name, type: smp.type, speedField: smp.speedField || '', sizeField: smp.sizeField || '', colorField: smp.colorField || '', palette: smp.palette || '', speed: 1, background: true }, k);
 		};
 		(l.ready || Promise.resolve()).then(go, function (err) { notify('Sample', err.message, 'danger'); });
 	}
