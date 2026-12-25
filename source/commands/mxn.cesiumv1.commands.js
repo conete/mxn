@@ -8,6 +8,19 @@ function cam(ms) { return ms.maps[ms.api].camera; }
 mxn.register('cesiumv1', {
 Mapstraction: {
 
+	latLonToPixel: function (lat, lon, h) {
+		var v = this.maps[this.api], cart = Cesium.Cartesian3.fromDegrees(lon, lat, h || 0);
+		// the far side of the globe is hidden
+		if (!new Cesium.EllipsoidalOccluder(Cesium.Ellipsoid.WGS84, v.camera.positionWC).isPointVisible(cart)) { return null; }
+		var c = v.scene.cartesianToCanvasCoordinates(cart);
+		return c ? { x: c.x, y: c.y } : null;
+	},
+	pixelToLatLon: function (x, y) {
+		var v = this.maps[this.api], c = v.camera.pickEllipsoid(new Cesium.Cartesian2(x, y), Cesium.Ellipsoid.WGS84);
+		if (!c) { return null; }
+		var g = Cesium.Cartographic.fromCartesian(c);
+		return { lat: Cesium.Math.toDegrees(g.latitude), lon: Cesium.Math.toDegrees(g.longitude) };
+	},
 	getBearing: function () { return Math.round(Cesium.Math.toDegrees(cam(this).heading)) % 360; },
 
 	setBearing: function (deg) {

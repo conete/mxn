@@ -7,6 +7,7 @@
 mxn.register('openlayersv10', {
 Mapstraction: {
 
+	latLonToPixel: function (lat, lon) { var px = this.maps[this.api].getPixelFromCoordinate(ol.proj.fromLonLat([lon, lat])); return px ? { x: px[0], y: px[1] } : null; },
 	getBearing: function () {
 		var r = this.maps[this.api].getView().getRotation();
 		return Math.round(((-r * 180 / Math.PI) % 360 + 360) % 360);

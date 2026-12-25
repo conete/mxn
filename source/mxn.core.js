@@ -320,7 +320,15 @@ var Mapstraction = mxn.Mapstraction = function(element, api, properties) {
 		 * @name mxn.Mapstraction#tileMapAdded
 		 * @event
 		 */
-		'tileMapAdded'
+		'tileMapAdded',
+
+		/**
+		 * The selection of a data layer changed (map.select*, layer.select, the selection tools):
+		 * { layer, count, added, removed, mode: 'new' | 'add' | 'remove' }
+		 * @name mxn.Mapstraction#dataSelected
+		 * @event
+		 */
+		'dataSelected'
 	]);
 	
 	// finally initialize our proper API map
@@ -1251,15 +1259,10 @@ var removePolylineImpl = function(polyline) {
  * @param {Polyline} polyline The Polyline to remove from the map
  */
 Mapstraction.prototype.removePolyline = function(polyline) {
-	var current_polyline;
-	for(var i = 0; i < this.polylines.length; i++){
-		current_polyline = this.polylines[i];
-		if(polyline == current_polyline) {
-			this.polylines.splice(i, 1);
-			removePolylineImpl.call(this, polyline);
-			break;
-		}
-	}
+	var i = this.polylines.indexOf(polyline);
+	if (i >= 0) { this.polylines.splice(i, 1); }
+	// addPolyline(p, true) keeps a polyline out of the list (drawing previews): it is still on the map and must go
+	if (i >= 0 || (polyline && polyline.onmap && polyline.proprietary_polyline)) { removePolylineImpl.call(this, polyline); }
 };
 
 /**

@@ -17,6 +17,26 @@ function importWidget(name) {
 mxn.register('esriv4', {
 Mapstraction: {
 
+	setPopupsEnabled: function (on) {
+		var v = this.maps[this.api];
+		v.popupEnabled = !!on;
+		if (!on && v.closePopup) { v.closePopup(); }
+	},
+
+	latLonToPixel: function (lat, lon, h) {
+		var v = this.maps[this.api], E = mxn.esri;
+		if (!v.ready) { return null; }
+		// a real Point: the 3D scene does not take a plain object (the 2D view does)
+		var pt = E && E.Point ? new E.Point({ longitude: lon, latitude: lat, z: h || 0 }) : { type: 'point', longitude: lon, latitude: lat, z: h || 0, spatialReference: { wkid: 4326 } };
+		// the far side of the 3D globe is hidden (toScreen gives it a place anyway)
+		if (v.type === '3d' && v.camera && v.viewingMode !== 'local') {
+			var ecef = function (lo, la, hh) { var r = 6371000 + (hh || 0), a = lo * Math.PI / 180, b = la * Math.PI / 180; return [r * Math.cos(b) * Math.cos(a), r * Math.cos(b) * Math.sin(a), r * Math.sin(b)]; };
+			var cp = v.camera.position, C = ecef(cp.longitude, cp.latitude, cp.z), P = ecef(lon, lat, h);
+			if ((C[0] - P[0]) * P[0] + (C[1] - P[1]) * P[1] + (C[2] - P[2]) * P[2] < 0) { return null; }
+		}
+		var p = v.toScreen(pt);
+		return p && isFinite(p.x) ? { x: p.x, y: p.y } : null;
+	},
 	getBearing: function () {
 		var v = this.maps[this.api];
 		var r = v.type === '3d' ? (v.camera ? v.camera.heading : 0) : -v.rotation;

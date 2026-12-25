@@ -3,6 +3,7 @@
 
 mxn.register('tencentglv1', {
 Mapstraction: {
+	latLonToPixel: function (lat, lon) { var p = this.maps[this.api].projectToContainer(mxn.tencentgl.toTX(lat, lon)); return p ? { x: p.x, y: p.y } : null; },
 	getBearing: function () { return Math.round((((this.maps[this.api].getRotation() || 0) % 360) + 360) % 360); },
 	setBearing: function (deg) { this.maps[this.api].easeTo({ rotation: deg }, { duration: 300 }); return true; },
 	getPitch: function () { return Math.round(this.maps[this.api].getPitch() || 0); },

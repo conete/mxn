@@ -3,6 +3,8 @@
 
 mxn.register('herev3', {
 Mapstraction: {
+	latLonToPixel: function (lat, lon) { var p = this.maps[this.api].geoToScreen({ lat: lat, lng: lon }); return p ? { x: p.x, y: p.y } : null; },
+	pixelToLatLon: function (x, y) { var g = this.maps[this.api].screenToGeo(x, y); return g ? { lat: g.lat, lon: g.lng } : null; },
 	getBearing: function () { var d = this.maps[this.api].getViewModel().getLookAtData(); return Math.round(((d.heading || 0) % 360 + 360) % 360); },
 	setBearing: function (deg) { this.maps[this.api].getViewModel().setLookAtData({ heading: deg }, true); return true; },
 	getPitch: function () { return Math.round(this.maps[this.api].getViewModel().getLookAtData().tilt || 0); },

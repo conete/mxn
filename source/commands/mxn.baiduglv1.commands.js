@@ -5,6 +5,7 @@ var TYPES = { streets: 'BMAP_NORMAL_MAP', satellite: 'BMAP_SATELLITE_MAP', hybri
 
 mxn.register('baiduglv1', {
 Mapstraction: {
+	latLonToPixel: function (lat, lon) { var p = this.maps[this.api].pointToPixel(mxn.baidugl.toBD(lat, lon)); return p ? { x: p.x, y: p.y } : null; },
 	getBearing: function () { return Math.round((((this.maps[this.api].getHeading() || 0) % 360) + 360) % 360); },
 	setBearing: function (deg) { this.maps[this.api].setHeading(deg); return true; },
 	getPitch: function () { return Math.round(this.maps[this.api].getTilt() || 0); },

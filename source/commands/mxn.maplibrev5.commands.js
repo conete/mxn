@@ -7,6 +7,7 @@
 mxn.register('maplibrev5', {
 Mapstraction: {
 
+	latLonToPixel: function (lat, lon) { var p = this.maps[this.api].project([lon, lat]); return { x: p.x, y: p.y }; },
 	getBearing: function () { return Math.round(((this.maps[this.api].getBearing() % 360) + 360) % 360); },
 	setBearing: function (deg) { this.maps[this.api].rotateTo(deg > 180 ? deg - 360 : deg, { duration: 300 }); return true; },
 	getPitch: function () { return Math.round(this.maps[this.api].getPitch()); },

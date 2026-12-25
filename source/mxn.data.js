@@ -337,6 +337,25 @@ var geo = mxn.geo = {
 		return inside;
 	},
 
+	/** does geometry g touch the polygon ring (a vertex inside either one, or crossing edges)? Planar, in lon/lat */
+	intersects: function (g, ring) {
+		var v = geo.vertices(g);
+		for (var i = 0; i < v.length; i++) { if (geo.inRing(v[i], ring)) { return true; } }
+		var polys = g.type === 'Polygon' ? [g.coordinates[0]] : g.type === 'MultiPolygon' ? g.coordinates.map(function (p) { return p[0]; }) : [];
+		for (var k = 0; k < polys.length; k++) { if (geo.inRing(ring[0], polys[k])) { return true; } }
+		var cross = function (a, b, c, d) {
+			var o = function (p, q, r) { return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); };
+			return (o(a, b, c) > 0) !== (o(a, b, d) > 0) && (o(c, d, a) > 0) !== (o(c, d, b) > 0);
+		};
+		var paths = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : g.type === 'Polygon' ? g.coordinates : g.type === 'MultiPolygon' ? [].concat.apply([], g.coordinates) : [];
+		for (var p = 0; p < paths.length; p++) {
+			for (var s1 = 1; s1 < paths[p].length; s1++) {
+				for (var s2 = 1; s2 < ring.length; s2++) { if (cross(paths[p][s1 - 1], paths[p][s1], ring[s2 - 1], ring[s2])) { return true; } }
+			}
+		}
+		return false;
+	},
+
 	/** approximate minimum distance in metres between two geometries (vertex based, 0 when a point lies inside a polygon) */
 	near: function (g1, g2) {
 		var v1 = geo.vertices(g1), v2 = geo.vertices(g2), best = Infinity;
@@ -944,7 +963,7 @@ DataLayer.prototype = {
 	},
 
 	popupFor: function (f) {
-		if (!this.popup) { return null; }
+		if (!this.popup || this.map.popupsMuted) { return null; }
 		if (typeof this.popup === 'function') { return this.popup(f); }
 		if (typeof this.popup === 'string') {
 			return this.popup.replace(/\{([^}]+)\}/g, function (m, k) { return mxn.util.escapeHTML(f.properties[k]); });
@@ -1012,15 +1031,25 @@ DataLayer.prototype = {
 		return Promise.resolve(res);
 	},
 
-	/** select by where clause (string), feature ids (array) or features; opts.add to extend the selection */
+	/**
+	 * Select by where clause (string), feature ids (array) or features. opts.mode: 'new' (default), 'add' (or opts.add)
+	 * or 'remove' (or opts.remove). Fires selectionChanged and map.dataSelected with { count, added, removed, mode }.
+	 */
 	select: function (what, opts) {
 		var me = this;
 		opts = opts || {};
+		var mode = opts.mode || (opts.add ? 'add' : opts.remove ? 'remove' : 'new');
 		var apply = function (feats) {
-			if (!opts.add) { me.selection = {}; }
-			feats.forEach(function (f) { me.selection[typeof f === 'object' ? f.__mxnId : String(f)] = true; });
+			var before = me.selection, added = 0, removed = 0;
+			if (mode === 'new') { me.selection = {}; }
+			feats.forEach(function (f) {
+				var id = typeof f === 'object' ? f.__mxnId : String(f);
+				if (mode === 'remove') { if (me.selection[id]) { delete me.selection[id]; removed++; } }
+				else { if (!before[id]) { added++; } me.selection[id] = true; }
+			});
+			if (mode === 'new') { Object.keys(before).forEach(function (id) { if (!me.selection[id]) { removed++; } }); }
 			me.redraw();
-			me.selectionChanged.fire({ layer: me, count: me.selectedCount() });
+			me._selFire({ added: added, removed: removed, mode: mode, source: opts.source });
 			return me.selectedFeatures();
 		};
 		if (Array.isArray(what)) { return Promise.resolve(apply(what)); }
@@ -1034,19 +1063,44 @@ DataLayer.prototype = {
 
 	selectedCount: function () { return Object.keys(this.selection).length; },
 
+	_selFire: function (o) {
+		var e = mxn.util.merge({ layer: this, count: this.selectedCount() }, o || {});
+		this.selectionChanged.fire(e);
+		if (this.map.dataSelected) { this.map.dataSelected.fire(e); }
+		return e;
+	},
+
+	/** select the features that touch a GeoJSON polygon (opts.mode: new | add | remove); Promise<{ count, added, removed, mode }> */
+	selectByGeometry: function (geometry, opts) {
+		var me = this, ring = geometry.type === 'Polygon' ? geometry.coordinates[0] : null;
+		opts = opts || {};
+		if (!ring) { return Promise.reject(new Error('selectByGeometry needs a Polygon')); }
+		var bb = geo.bbox([{ geometry: geometry }]);
+		var pick = function (feats) { return feats.filter(function (f) { return f.geometry && geo.intersects(f.geometry, ring); }); };
+		var src = this.native ? this.query('1=1', { bbox: bb }) : Promise.resolve(this.visibleFeatures());
+		var result = null;
+		var off = function (e) { result = e; };
+		this.selectionChanged.addHandler(off);
+		return src.then(function (feats) { return me.select(pick(feats), { mode: opts.mode, source: opts.source }); }).then(function () {
+			me.selectionChanged.removeHandler(off);
+			return result || { layer: me, count: me.selectedCount(), added: 0, removed: 0, mode: opts.mode || 'new' };
+		});
+	},
+
 	invertSelection: function () {
 		var sel = this.selection, next = {};
 		this.visibleFeatures().forEach(function (f) { if (!sel[f.__mxnId]) { next[f.__mxnId] = true; } });
 		this.selection = next;
 		this.redraw();
-		this.selectionChanged.fire({ layer: this, count: this.selectedCount() });
+		this._selFire({ mode: 'invert' });
 		return this.selectedFeatures();
 	},
 
 	clearSelection: function () {
+		var n = this.selectedCount();
 		this.selection = {};
 		this.redraw();
-		this.selectionChanged.fire({ layer: this, count: 0 });
+		this._selFire({ mode: 'clear', removed: n });
 		return this;
 	},
 
@@ -1177,8 +1231,10 @@ DataLayer.prototype = {
 		var feats = src.map(function (f) {
 			return { type: 'Feature', geometry: geo.buffer(f.geometry, metres), properties: { source: f.__mxnId, buffer_m: Math.round(metres) } };
 		});
-		return this.map.addData({ type: 'geojson', name: this.name + ' buffer ' + distance + (unit || 'm'), data: { type: 'FeatureCollection', features: feats },
+		var out = this.map.addData({ type: 'geojson', name: this.name + ' buffer ' + distance + (unit || 'm'), data: { type: 'FeatureCollection', features: feats },
 			style: mxn.util.merge({ color: '#f59e0b', fillOpacity: 0.15, width: 2 }, style || {}), popup: false });
+		out.graphic = true;   // a result: map.clearGraphics() removes it
+		return out;
 	},
 
 	/**
@@ -1211,8 +1267,36 @@ DataLayer.prototype = {
 		});
 	},
 
+	/**
+	 * Animates the layer: layer.animate('wind', { speedField: 'speed_ms' }) -- the types are in mxn.animations (flow,
+	 * traffic, wind, currents, waves, ripple, lightning, rain, snow, fire, pulse, hurricane, arcs, columns, march), or
+	 * layer.animate({ type: 'waves', sizeField: 'height' }). Any other first argument (a field name, nothing) reveals
+	 * the features in the order of that field (layer.reveal). Returns a handle with stop().
+	 */
+	animate: function (type, opts) {
+		if (type && typeof type === 'object') { opts = type; type = type.type; }
+		if (typeof type === 'string' && mxn.animations && mxn.animations[type]) {
+			if (!this.native && (!this.features || !this.features.features.length) && this.ready) {
+				var me2 = this;   // still loading: start when the data is there
+				var pending = { type: type, stop: function () { pending.stopped = true; } };
+				this.animation = pending;
+				this.ready.then(function () { if (!pending.stopped) { mxn.animate(me2, type, opts); } });
+				return pending;
+			}
+			return mxn.animate(this, type, opts);
+		}
+		return this.reveal(type, opts);
+	},
+
+	/** stops the animation of the layer (layer.animate or layer.reveal) */
+	stopAnimation: function () {
+		if (this.animation) { this.animation.stop(); }
+		this.animation = null;
+		return this;
+	},
+
 	/** progressive reveal of the features ordered by a field (or file order); returns a stop() handle */
-	animate: function (field, opts) {
+	reveal: function (field, opts) {
 		var me = this;
 		opts = opts || {};
 		var all = this.features.features.slice();
@@ -1238,7 +1322,7 @@ DataLayer.prototype = {
 				if (opts.loop) { i = 0; } else { me.filterFn = keep; me.redraw(); }
 			}
 		}, duration / steps);
-		this.animation = { stop: function () { clearInterval(timer); me.filterFn = keep; me.redraw(); } };
+		this.animation = { type: 'reveal', stop: function () { clearInterval(timer); me.filterFn = keep; me.redraw(); } };
 		return this.animation;
 	},
 
@@ -1466,8 +1550,13 @@ DataLayer.prototype = {
 	/** used by providers when the user clicks a feature */
 	_clicked: function (f, latlon) {
 		this.featureClick.fire({ layer: this, feature: f, location: latlon });
-		if (this.map.dataClickMode && this.map.dataClickMode.layer === this) {
-			this.select([f], { add: this.map.dataClickMode.add });
+		var cm = this.map.dataClickMode;
+		if (cm && cm.layer === this) {
+			// the click tool: Ctrl / Cmd adds, Shift removes (a selected feature clicked with Ctrl is removed too)
+			var mode = cm.add ? 'add' : selMode(lastKeys);
+			if (mode === 'add' && this.selection[f.__mxnId] && !cm.add) { mode = 'remove'; }
+			var me = this;
+			this.select([f], { mode: mode, source: cm.tool ? 'tool' : undefined }).then(function () { if (cm.opts && cm.opts.onSelect) { cm.opts.onSelect({ layer: me, count: me.selectedCount(), mode: mode }); } });
 		}
 	}
 };
@@ -1855,8 +1944,112 @@ MS.clearAllSelections = function () {
 /** map clicks select features of a layer (opts.add keeps the previous selection); call with null to stop */
 MS.enableSelectByClick = function (idOrName, opts) {
 	var l = idOrName ? this.getDataLayer(idOrName) : null;
-	this.dataClickMode = l ? { layer: l, add: !!(opts && opts.add) } : null;
+	this.stopSelection();
+	if (l) { this.startSelection(l, 'click', opts); if (opts && opts.add) { this.dataClickMode.add = true; } }
+	else { this.dataClickMode = null; }
 	return !!l;
+};
+
+// ------------------------------------------------------------------------------------------------- selection tools
+
+/** the selection mode the keys say: Ctrl / Cmd adds, Shift removes, nothing makes a new selection */
+function selMode(e) { return e && (e.ctrlKey || e.metaKey) ? 'add' : e && e.shiftKey ? 'remove' : 'new'; }
+var SEL_COLOR = { 'new': '#2563eb', add: '#16a34a', remove: '#dc2626' };
+var lastKeys = { ctrlKey: false, metaKey: false, shiftKey: false };
+if (typeof document !== 'undefined') {
+	['keydown', 'keyup'].forEach(function (t) {
+		document.addEventListener(t, function (e) { lastKeys = { ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey }; }, true);
+	});
+	document.addEventListener('pointerdown', function (e) { lastKeys = { ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey }; }, true);
+}
+
+/**
+ * Interactive selection on a data layer, the same on every map: tool 'click' (click features), 'rectangle' (drag a box),
+ * 'polygon' (click vertices, double-click or Enter to finish) or 'lasso' (drag a free shape). Ctrl / Cmd adds to the
+ * selection, Shift removes from it (the shape turns green / red), plain makes a new one. The tool stays on until
+ * map.stopSelection(); each selection fires layer.selectionChanged and map.dataSelected with
+ * { layer, count, added, removed, mode, source: 'tool' } and calls opts.onSelect with the same object.
+ */
+MS.startSelection = function (idOrName, tool, opts) {
+	var ms = this, layer = typeof idOrName === 'object' ? idOrName : this.getDataLayer(idOrName);
+	this.stopSelection();
+	if (!layer) { throw new Error('No layer named ' + idOrName); }
+	opts = opts || {};
+	tool = tool || 'rectangle';
+	var el = this.currentElement, offs = [];
+	var state = { layer: layer, tool: tool, opts: opts, stop: function () { offs.forEach(function (o) { o(); }); offs = []; if (svg) { svg.remove(); } el.style.cursor = ''; ms.selecting = null; } };
+	if (tool !== 'click') { ms.mutePopups(true); offs.push(function () { ms.mutePopups(false); }); }
+	this.selecting = state;
+	if (tool === 'click') { this.dataClickMode = { layer: layer, tool: true, opts: opts }; offs.push(function () { if (ms.dataClickMode && ms.dataClickMode.tool) { ms.dataClickMode = null; } }); return state; }
+	if (getComputedStyle(el).position === 'static') { el.style.position = 'relative'; }
+	var NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), shape = document.createElementNS(NS, 'polygon');
+	svg.setAttribute('style', 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:650;overflow:visible');
+	shape.setAttribute('stroke-width', '2'); shape.setAttribute('stroke-dasharray', '6 4'); shape.setAttribute('stroke-linejoin', 'round');
+	svg.appendChild(shape); el.appendChild(svg);
+	el.style.cursor = 'crosshair';
+	var pts = [], mode = 'new', dragging = false, hover = null;
+	var at = function (e) { var r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+	var paint = function () {
+		var c = SEL_COLOR[mode], all = hover && tool === 'polygon' ? pts.concat([hover]) : pts;
+		shape.setAttribute('points', all.map(function (p) { return p[0] + ',' + p[1]; }).join(' '));
+		shape.setAttribute('stroke', c); shape.setAttribute('fill', c); shape.setAttribute('fill-opacity', '0.14');
+	};
+	var finish = function () {
+		var ring = pts;
+		if (tool === 'rectangle' && pts.length === 4) {
+			var x0 = pts[0][0], y0 = pts[0][1], x1 = pts[2][0], y1 = pts[2][1];
+			if (Math.abs(x1 - x0) < 5 && Math.abs(y1 - y0) < 5) { x0 -= 4; y0 -= 4; x1 = x0 + 8; y1 = y0 + 8; }   // a click: a small box under it
+			ring = [];
+			for (var k = 0; k < 4; k++) { ring.push([x0 + (x1 - x0) * k / 4, y0]); }
+			for (k = 0; k < 4; k++) { ring.push([x1, y0 + (y1 - y0) * k / 4]); }
+			for (k = 0; k < 4; k++) { ring.push([x1 - (x1 - x0) * k / 4, y1]); }
+			for (k = 0; k < 4; k++) { ring.push([x0, y1 - (y1 - y0) * k / 4]); }
+		}
+		pts = []; hover = null; paint();
+		if (ring.length < 3) { return; }
+		var coords = ring.map(function (p) { var ll = ms.pixelToLatLon(p[0], p[1]); return ll ? [ll.lon, ll.lat] : null; }).filter(Boolean);
+		if (coords.length < 3) { return; }
+		coords.push(coords[0]);
+		layer.selectByGeometry({ type: 'Polygon', coordinates: [coords] }, { mode: mode, source: 'tool' }).then(function (r) { if (opts.onSelect) { opts.onSelect(r); } });
+	};
+	// capture: the map engine does not see the gestures of the tool (no panning, no box zoom, no double-click zoom)
+	var on = function (type, fn) { el.addEventListener(type, fn, true); offs.push(function () { el.removeEventListener(type, fn, true); }); };
+	var swallow = function (e) { e.stopPropagation(); if (e.cancelable && e.type !== 'touchstart') { e.preventDefault(); } };
+	on('pointerdown', function (e) {
+		if (e.button !== 0) { return; }
+		swallow(e); mode = selMode(e);
+		try { el.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
+		var p = at(e);
+		if (tool === 'polygon') { pts.push(p); paint(); return; }
+		dragging = true; pts = tool === 'rectangle' ? [p, p, p, p] : [p]; paint();
+	});
+	on('pointermove', function (e) {
+		var p = at(e), m = selMode(e);
+		if (m !== mode && (dragging || pts.length)) { mode = m; }
+		if (tool === 'polygon') { if (pts.length) { swallow(e); hover = p; paint(); } return; }
+		if (!dragging) { return; }
+		swallow(e);
+		if (tool === 'rectangle') { var o = pts[0]; pts = [o, [p[0], o[1]], p, [o[0], p[1]]]; }
+		else { var l = pts[pts.length - 1]; if (Math.abs(l[0] - p[0]) + Math.abs(l[1] - p[1]) > 3) { pts.push(p); } }
+		paint();
+	});
+	on('pointerup', function (e) { if (!dragging) { return; } swallow(e); dragging = false; mode = selMode(e); finish(); });
+	['mousedown', 'touchstart', 'click', 'contextmenu'].forEach(function (t) { on(t, function (e) { if (t !== 'contextmenu' || pts.length) { swallow(e); } }); });
+	on('dblclick', function (e) { swallow(e); if (tool === 'polygon') { if (pts.length > 1) { pts.pop(); } finish(); } });
+	var onKey = function (e) {
+		if (e.key === 'Enter' && tool === 'polygon') { finish(); }
+		else if (e.key === 'Escape') { pts = []; hover = null; dragging = false; paint(); }
+		else if (dragging || pts.length) { mode = selMode(e); paint(); }
+	};
+	document.addEventListener('keydown', onKey); document.addEventListener('keyup', onKey);
+	offs.push(function () { document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKey); });
+	return state;
+};
+
+MS.stopSelection = function () {
+	if (this.selecting) { this.selecting.stop(); }
+	this.selecting = null;
+	return true;
 };
 
 /** map scale denominator <-> zoom level (Web Mercator at the equator, 96 dpi) */

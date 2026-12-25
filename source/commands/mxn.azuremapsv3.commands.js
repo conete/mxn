@@ -5,6 +5,8 @@ var ZOOM_OFFSET = 1;
 
 mxn.register('azuremapsv3', {
 Mapstraction: {
+	latLonToPixel: function (lat, lon) { var p = this.maps[this.api].positionsToPixels([[lon, lat]]); return p && p[0] ? { x: p[0][0], y: p[0][1] } : null; },
+	pixelToLatLon: function (x, y) { var p = this.maps[this.api].pixelsToPositions([[x, y]]); return p && p[0] ? { lat: p[0][1], lon: p[0][0] } : null; },
 	getBearing: function () { return Math.round(((this.maps[this.api].getCamera().bearing % 360) + 360) % 360); },
 	setBearing: function (deg) { this.maps[this.api].setCamera({ bearing: deg, type: 'ease', duration: 300 }); return true; },
 	getPitch: function () { return Math.round(this.maps[this.api].getCamera().pitch); },

@@ -3,6 +3,8 @@
 
 mxn.register('kakaov2', {
 Mapstraction: {
+	latLonToPixel: function (lat, lon) { var p = this.maps[this.api].getProjection().containerPointFromCoords(new kakao.maps.LatLng(lat, lon)); return { x: p.x, y: p.y }; },
+	pixelToLatLon: function (x, y) { var c = this.maps[this.api].getProjection().coordsFromContainerPoint(new kakao.maps.Point(x, y)); return { lat: c.getLat(), lon: c.getLng() }; },
 	flyTo: function (lat, lon, zoom) { var m = this.maps[this.api]; m.setLevel(mxn.kakao.level(zoom), { animate: true }); m.panTo(mxn.kakao.LL(lat, lon)); return true; },
 
 	setBasemapNamed: function (name) { return this.providerHook('kakaoBasemap', [name], false); },

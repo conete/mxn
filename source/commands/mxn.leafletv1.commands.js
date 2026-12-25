@@ -7,6 +7,15 @@
 mxn.register('leafletv1', {
 Mapstraction: {
 
+	setPopupsEnabled: function (on) {
+		var m = this.maps[this.api];
+		if (!on) {
+			m.closePopup();
+			if (!this._lfMute) { this._lfMute = function (e) { m.closePopup(e.popup); }; m.on('popupopen', this._lfMute); }
+		}
+		else if (this._lfMute) { m.off('popupopen', this._lfMute); this._lfMute = null; }
+	},
+	latLonToPixel: function (lat, lon) { var p = this.maps[this.api].latLngToContainerPoint([lat, lon]); return { x: p.x, y: p.y }; },
 	onPointer: function (type, fn) {
 		var map = this.maps[this.api];
 		var ev = { click: 'click', dblclick: 'dblclick', move: 'mousemove', down: 'mousedown', up: 'mouseup' }[type];

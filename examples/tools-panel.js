@@ -59,6 +59,9 @@ var STYLE = [
 	'.mxn-tp-form .vb-field,.mxn-tp-form .vb-number{width:100%}',
 	'.mxn-tp-form input[type=text],.mxn-tp-form input[type=number],.mxn-tp-form select{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a}',
 	'.mxn-tp-pre{margin:4px 0 0;max-height:220px;overflow:auto;white-space:pre-wrap;font:11.5px/1.35 ui-monospace,Consolas,monospace}',
+	'.mxn-tp-form .row.sample{padding:10px 12px;border-radius:12px;background:linear-gradient(135deg,rgba(99,102,241,.08),rgba(6,182,212,.08));border:1px solid rgba(99,102,241,.25)}',
+	// Variants Bootstrap 1.2.0 opens picker panels under its own modals: lift them above (fixed in later builds)
+	'.vb-float{z-index:1075 !important}',
 	'@media (max-width:640px){.mxn-tp-panel{width:180px}}'
 ].join('\n');
 
@@ -134,8 +137,8 @@ window.mxnToolsPanel = function (map, opts) {
 		setLayerSymbol: { symbol: 'star', color: '#7c3aed', size: 18 }, labelLayer: { field: 'name', size: 13, color: '#1f2937' },
 		selectFeatures: { where: 'pop_max > 5000000' }, selectByAttribute: { field: 'name', value: 'Singapore' },
 		filterFeatures: { where: 'pop_max > 1000000' }, heatmap: { fromColor: '#fde047', toColor: '#dc2626', radius: 30 },
-		classifyLayer: { field: 'featurecla' }, bufferSelection: { distance: 50, unit: 'km', color: '#0ea5e9' },
-		spatialQuery: { nearLayer: 'Cities', distance: 400, nearWhere: "name = 'Singapore'" }, animateLayer: { field: 'pop_max' },
+		classifyLayer: {}, bufferSelection: { distance: 50, unit: 'km', color: '#0ea5e9' },
+		spatialQuery: { nearLayer: 'Cities', distance: 400, nearWhere: "name = 'Singapore'" }, animateLayer: { type: 'columns', sizeField: 'pop_max', speed: 1 },
 		drawPoint: { symbol: 'star', color: '#e11d48', size: 20 }, drawLine: { color: '#2563eb', width: 4, dashed: false, arrow: true },
 		drawPolyline: { color: '#16a34a', width: 4, dashed: true, arrow: false },
 		drawPolygon: { fillColor: '#f59e0b', fillOpacity: 35, outlineColor: '#b45309', outlineWidth: 2 }, drawCircle: { color: '#7c3aed' },
@@ -143,14 +146,39 @@ window.mxnToolsPanel = function (map, opts) {
 		drawFreehand: { color: '#0ea5e9', width: 4 }, drawGeometry: { color: '#db2777', text: '' },
 		addBookmark: { name: 'Marina Bay' }, goToBookmark: { name: 'Marina Bay' }, removeBookmark: { name: 'Marina Bay' }
 	};
+	/** ready-made data for the animations (examples/data/anim-*.geojson): pick one in the Animate Layer pop-up */
+	var ANIM_SAMPLES = [
+		{ label: 'Wind -- global streamlines', url: 'data/anim-wind-streamlines.geojson', name: 'Wind', view: [20, 0, 2], type: 'wind', speedField: 'speed_ms', palette: 'wind' },
+		{ label: 'Ocean currents', url: 'data/anim-ocean-currents.geojson', name: 'Ocean currents', view: [28, -45, 3], type: 'currents', speedField: 'speed_ms', palette: 'ocean' },
+		{ label: 'Sea swell -- lines', url: 'data/anim-sea-swell.geojson', name: 'Sea swell', view: [-25, 40, 3], type: 'waves', sizeField: 'wave_height_m', speedField: 'period_s' },
+		{ label: 'Sea state -- areas', url: 'data/anim-sea-state.geojson', name: 'Sea state', view: [-10, -150, 2], type: 'waves', sizeField: 'wave_height_m', speedField: 'period_s', directionField: 'dir_deg', style: { color: '#0369a1', fillOpacity: 0.08, width: 0.5 } },
+		{ label: 'Traffic -- Singapore roads (speed)', url: 'data/anim-sg-traffic.geojson', name: 'Traffic', view: [1.33, 103.84, 12], type: 'traffic', speedField: 'speed_kmh', palette: 'traffic' },
+		{ label: 'Flow -- Singapore roads by class', url: 'data/anim-sg-traffic.geojson', name: 'Road flow', view: [1.33, 103.84, 12], type: 'flow', speedField: 'speed_kmh', colorField: 'road_class' },
+		{ label: 'Hurricanes now -- points', url: 'data/anim-storms-now.geojson', name: 'Storms', view: [5, 100, 2], type: 'hurricane', sizeField: 'radius_km', speedField: 'wind_kt', palette: 'storm' },
+		{ label: 'Hurricane tracks -- lines', url: 'data/anim-storm-tracks.geojson', name: 'Storm tracks', view: [5, 100, 2], type: 'hurricane', sizeField: 'max_category', speedField: 'max_wind_kt', palette: 'storm' },
+		{ label: 'Earthquakes M4.5+ (USGS) -- ripples', url: 'data/anim-earthquakes.geojson', name: 'Earthquakes', view: [5, 150, 2], type: 'ripple', sizeField: 'mag', speedField: 'mag', palette: 'heat' },
+		{ label: 'Thunderstorm cells -- areas', url: 'data/anim-thunderstorm-cells.geojson', name: 'Thunderstorms', view: [0, 20, 4], type: 'lightning', speedField: 'strikes_min', sizeField: 'rain_mmh', palette: 'storm', style: { color: '#6d28d9', fillOpacity: 0.12, width: 1 } },
+		{ label: 'Lightning strikes -- points', url: 'data/anim-lightning-strikes.geojson', name: 'Lightning', view: [0, 20, 4], type: 'lightning', speedField: 'current_ka', sizeField: 'current_ka', palette: 'storm' },
+		{ label: 'Rain areas', url: 'data/anim-rain-areas.geojson', name: 'Rain', view: [48, 2, 4], type: 'rain', sizeField: 'rain_mmh', palette: 'rain', style: { color: '#1d4ed8', fillOpacity: 0.1, width: 1 } },
+		{ label: 'Snow areas', url: 'data/anim-snow-areas.geojson', name: 'Snow', view: [46.5, 10, 5], type: 'snow', sizeField: 'snow_cm_24h', style: { color: '#0ea5e9', fillOpacity: 0.12, width: 1 } },
+		{ label: 'Wildfires -- perimeters', url: 'data/anim-wildfires.geojson', name: 'Wildfires', view: [-35, 148, 6], type: 'fire', sizeField: 'frp_mw', style: { color: '#b91c1c', fillOpacity: 0.2, width: 1.5 } },
+		{ label: 'Flight routes -- flow arcs', url: 'data/anim-flight-routes.geojson', name: 'Flights', view: [25, 40, 2], type: 'arcs', sizeField: 'passengers_k_week', speedField: 'flights_week', palette: 'cool' },
+		{ label: 'Rivers -- currents', url: 'data/world-rivers.geojson', name: 'Rivers', view: [15, 20, 2], type: 'currents', speedField: 'scalerank', palette: 'ocean' },
+		{ label: '3D columns -- city population', name: 'Cities', view: [25, 20, 2], type: 'columns', sizeField: 'pop_max', palette: 'cool' },
+		{ label: 'Pulse -- countries by population', url: 'data/world-countries.geojson', name: 'Countries', view: [20, 20, 2], type: 'pulse', sizeField: 'POP_EST', speedField: 'GDP_MD', palette: 'heat' }
+	];
 	var COLORS = /color$/i;
+	var FIELD_PARAMS = /^(field|speedField|sizeField|colorField)$/;
+	var override = {};
 	var NUMBER_STEP = { lat: 'any', lon: 'any', zoom: 1, level: 1, steps: 1, degrees: 5, percent: 5, size: 1, width: 1, radius: 5, distance: 'any',
 		fillOpacity: 5, outlineWidth: 1, minScale: 1000, maxScale: 1000, srid: 1 };
 	var c0 = null;
 
 	function suggest(c, p) {
+		if (override[p.name] !== undefined) { return override[p.name]; }
 		if (defaults[p.name] !== undefined) { return defaults[p.name]; }
 		var pre = PRESET[c.name] || {};
+		if (FIELD_PARAMS.test(p.name)) { return fieldDefault(c, p, pre[p.name]); }
 		if (pre[p.name] !== undefined) { return pre[p.name]; }
 		var center = map.getCenter(), z = Math.round(map.getZoom());
 		var layers = map.listDataLayers ? map.listDataLayers() : [];
@@ -172,14 +200,48 @@ window.mxnToolsPanel = function (map, opts) {
 		return guess[p.name] !== undefined ? guess[p.name] : '';
 	}
 
-	/** the choices of a parameter: its enum, or what the map has (layers, fields, basemaps, controls, bookmarks) */
+	/** the layer the form works on: the one picked in it, else the suggested one */
+	function formLayer(c) {
+		var lp = c.params.filter(function (x) { return x.name === 'layer'; })[0];
+		var n = lp ? suggest(c, lp) : '';
+		return n && map.getDataLayer ? map.getDataLayer(n) : null;
+	}
+	function fieldsOf(layer) {
+		if (!layer || !layer.fields) { return []; }
+		try { return layer.fields().map(function (f) { return typeof f === 'string' ? { name: f, type: 'string' } : f; }); } catch (e) { return []; }
+	}
+	/** a field of the chosen layer that suits the parameter: the preset when the layer has it, else a good guess */
+	function fieldDefault(c, p, preset) {
+		var fs = fieldsOf(formLayer(c)), names = fs.map(function (f) { return f.name; });
+		if (preset !== undefined && (!fs.length || names.indexOf(preset) >= 0)) { return preset; }
+		if (p.optional && p.name === 'colorField') { return ''; }
+		var num = fs.filter(function (f) { return f.type === 'number'; }), str = fs.filter(function (f) { return f.type === 'string'; });
+		var like = function (list, re) { return (list.filter(function (f) { return re.test(f.name); })[0] || {}).name; };
+		if (p.name === 'speedField') { return like(num, /speed|wind|kmh|_ms|rate|strike|period/i) || (p.optional ? '' : (num[0] || {}).name || ''); }
+		if (p.name === 'sizeField') { return like(num, /height|mag|size|pop|rate|mm|cm|frp|radius|ka|passeng|area/i) || (num[0] || {}).name || ''; }
+		if (c.name === 'classifyLayer') {
+			// a text field with a handful of values (continent, class, type ...)
+			var l = formLayer(c), best = null;
+			str.forEach(function (f) {
+				var seen = {};
+				(l.features ? l.features.features : []).forEach(function (x) { seen[x.properties[f.name]] = 1; });
+				var n = Object.keys(seen).length;
+				if (n >= 2 && n <= 15 && (!best || n < best.n)) { best = { name: f.name, n: n }; }
+			});
+			return best ? best.name : (names[0] || '');
+		}
+		if (c.name === 'labelLayer' || c.name === 'selectByAttribute') { return like(str, /^name$/i) || like(str, /name/i) || (str[0] || {}).name || names[0] || ''; }
+		return like(num, /pop|mag|speed/i) || names[0] || '';
+	}
+
+	/** the choices of a parameter: its enum, or what the map has (layers, fields of the chosen layer, basemaps, controls, bookmarks) */
 	function choicesOf(c, p) {
 		if (p['enum']) { return p['enum']; }
 		var layers = map.listDataLayers ? map.listDataLayers().map(function (l) { return l.name; }) : [];
 		if (p.name === 'layer' || p.name === 'nearLayer') { return layers; }
-		if (p.name === 'field' && layers.length && map.getDataLayer) {
-			var l = map.getDataLayer(layers[0]);
-			try { return l.fields().map(function (f) { return f.name || f; }); } catch (e) { return null; }
+		if (FIELD_PARAMS.test(p.name)) {
+			var fs = fieldsOf(formLayer(c)).map(function (f) { return f.name; });
+			return fs.length ? fs : null;
 		}
 		if (p.name === 'name' && c.name === 'setBasemap' && map.listBasemaps) { return map.listBasemaps(); }
 		if (p.name === 'control' && map.listControls) { try { return map.listControls(); } catch (e) { return null; } }
@@ -250,16 +312,80 @@ window.mxnToolsPanel = function (map, opts) {
 			return p.type === 'number' ? Number(v) : v;
 		});
 		if (window.VB && VB.modal) { VB.modal(modal).close(); }
+		var smp = c.name === 'animateLayer' && form.getAttribute('data-sample') ? ANIM_SAMPLES[+form.getAttribute('data-sample')] : null;
+		if (smp && smp.directionField && args[1] && args[1] !== 'reveal') {
+			// the sample's extra settings (direction of the swell ...): the layer method takes them all
+			try {
+				map.getDataLayer(args[0]).animate(args[1], { speedField: args[2], sizeField: args[3], colorField: args[4], palette: args[5], speed: args[6], directionField: smp.directionField });
+				notify(words(c.name), show({ layer: args[0], animation: args[1] }), 'success', true);
+			} catch (err) { notify(words(c.name), err.message, 'danger'); }
+			return;
+		}
 		run(c, args);
 	});
+	/** the values in the form now, by parameter name */
+	function formValues() {
+		var v = {};
+		(c0 ? c0.params : []).forEach(function (p, i) {
+			var el = document.getElementById('mxn-tp-' + i);
+			if (el) { v[p.name] = p.type === 'boolean' ? el.checked : el.value; }
+		});
+		return v;
+	}
+	// another layer picked: its fields in the field lists
+	form.addEventListener('change', function (e) {
+		var c = c0;
+		if (!c || !e.target.id) { return; }
+		if (e.target.id === 'mxn-tp-sample') { useSample(+e.target.value); return; }
+		var i = +e.target.id.replace('mxn-tp-', '');
+		if (!c.params[i] || c.params[i].name !== 'layer') { return; }
+		var keep = formValues();
+		c.params.forEach(function (p) { if (FIELD_PARAMS.test(p.name)) { delete keep[p.name]; } });
+		render(c, keep);
+	});
+	/** a ready-made animation: loads its data (once), shows its place, fills the form */
+	function useSample(k) {
+		var smp = ANIM_SAMPLES[k];
+		if (!smp) { form.removeAttribute('data-sample'); return; }
+		var l = map.getDataLayer(smp.name);
+		if (!l && smp.url) { l = map.addData({ type: 'geojson', url: smp.url, name: smp.name, style: smp.style || {}, popup: true }); }
+		if (!l) { notify('Sample', 'No layer "' + smp.name + '" on the map', 'danger'); return; }
+		var go = function () {
+			if (smp.view) { map.setCenterAndZoom(new mxn.LatLonPoint(smp.view[0], smp.view[1]), smp.view[2]); }
+			render(c0, { layer: smp.name, type: smp.type, speedField: smp.speedField || '', sizeField: smp.sizeField || '', colorField: smp.colorField || '', palette: smp.palette || '', speed: 1 }, k);
+		};
+		(l.ready || Promise.resolve()).then(go, function (err) { notify('Sample', err.message, 'danger'); });
+	}
+
+	function render(c, values, sample) {
+		override = values || {};
+		var head = '<p style="margin:0;color:#475569">' + esc(c.description) + '</p>';
+		if (c.name === 'animateLayer') {
+			head += '<div class="row sample"><label class="vb-label" for="mxn-tp-sample">Sample data <span class="opt">loads a ready-made layer</span></label><select class="vb-select" data-vb-variant="floating" id="mxn-tp-sample">' +
+				'<option value="">(a layer on the map)</option>' + ANIM_SAMPLES.map(function (x, k) { return '<option value="' + k + '"' + (k === sample ? ' selected' : '') + '>' + esc(x.label) + '</option>'; }).join('') +
+				'</select><small class="hint">Wind, currents, waves, traffic, storms, earthquakes, rain, snow, fire, flights ... with their fields set.</small></div>';
+		}
+		form.innerHTML = head + c.params.map(field).join('') +
+			'<p class="hint" style="margin:0;color:#64748b;font-size:12px">Same call in code: <code>mxn.commands.run(map, \'' + esc(c.name) + '\', [...])</code></p>';
+		if (sample !== undefined) { form.setAttribute('data-sample', sample); } else { form.removeAttribute('data-sample'); }
+		override = {};
+	}
 
 	function start(c) {
 		c0 = c;
 		if (!c.params.length) { run(c, []); return; }
 		modal.querySelector('.vb-modal-title').textContent = words(c.name);
-		form.innerHTML = '<p style="margin:0;color:#475569">' + esc(c.description) + '</p>' + c.params.map(field).join('') +
-			'<p class="hint" style="margin:0;color:#64748b;font-size:12px">Same call in code: <code>mxn.commands.run(map, \'' + esc(c.name) + '\', [...])</code></p>';
+		render(c, {});
 		if (window.VB && VB.modal) { VB.modal(modal).open(); }
+	}
+
+	// the selection tools: how many are selected now
+	if (map.dataSelected) {
+		map.dataSelected.addHandler(function (n, src, e) {
+			if (!e || e.source !== 'tool') { return; }
+			var what = e.mode === 'remove' ? '-' + (e.removed || 0) : e.mode === 'add' ? '+' + (e.added || 0) : (e.added || 0) + ' new';
+			notify(e.layer.name + ': ' + e.count + ' selected', what + ' (Ctrl / Cmd adds, Shift removes)', 'info');
+		});
 	}
 
 	return { open: open, element: root };

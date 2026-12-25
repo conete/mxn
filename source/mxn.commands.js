@@ -10,7 +10,7 @@
  *    (Anthropic / OpenAI formats). An AI agent picks a command; mxn runs it on whatever provider is showing.
  *
  * Provider hooks (all optional): getBearing, setBearing, getPitch, setPitch, flyTo, setBasemapNamed, basemapNames,
- * setControlVisible, controlNames, exportImage, onPointer, set3D, geocodeNative, pixelToLatLon.
+ * setControlVisible, controlNames, exportImage, onPointer, set3D, geocodeNative, pixelToLatLon, latLonToPixel.
  */
 (function () {
 
@@ -21,6 +21,59 @@ var MS = mxn.Mapstraction.prototype;
 function hook(ms, name, args, fallback) {
 	return ms.providerHook(name, args || [], fallback);
 }
+
+// ------------------------------------------------------------------------------------------------- screen <-> map
+
+/** Web Mercator x/y in 0..1 (the world square) */
+function mercX(lon) { return (lon + 180) / 360; }
+function mercY(lat) { var s = Math.sin(Math.max(-85.0511, Math.min(85.0511, lat)) * Math.PI / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); }
+function mercFrame(ms) {
+	var b = ms.getBounds(), el = ms.currentElement;
+	if (!b || !el) { return null; }
+	var x0 = mercX(b.sw.lon), x1 = mercX(b.ne.lon);
+	if (x1 <= x0) { x1 += 1; }   // the view crosses the antimeridian
+	return { x0: x0, x1: x1, y0: mercY(b.ne.lat), y1: mercY(b.sw.lat), w: el.clientWidth, h: el.clientHeight };
+}
+
+/**
+ * Container pixel {x, y} of a coordinate, or null when it is not on screen (the far side of a globe). Uses the engine's
+ * own projection when it has one (rotated, tilted and 3D views, Chinese map coordinates); otherwise a north-up Web
+ * Mercator view from the map bounds.
+ */
+MS.latLonToPixel = function (lat, lon, height) {
+	if (this.invoker.has('latLonToPixel')) {
+		try { return this.invoker.go('latLonToPixel', [lat, lon, height || 0]); } catch (e) { /* not ready: the bounds below */ }
+	}
+	var f = mercFrame(this);
+	if (!f) { return null; }
+	var x = mercX(lon);
+	if (x < f.x0 - 0.5) { x += 1; }
+	return { x: (x - f.x0) / (f.x1 - f.x0) * f.w, y: (mercY(lat) - f.y0) / (f.y1 - f.y0) * f.h };
+};
+
+/** coordinate {lat, lon} under a container pixel (the engine's projection, or the bounds of a north-up Mercator view) */
+MS.pixelToLatLon = function (x, y) {
+	if (this.invoker.has('pixelToLatLon')) {
+		try { return this.invoker.go('pixelToLatLon', [x, y]); } catch (e) { /* the bounds below */ }
+	}
+	var f = mercFrame(this);
+	if (!f) { return null; }
+	var mx = f.x0 + x / f.w * (f.x1 - f.x0), my = f.y0 + y / f.h * (f.y1 - f.y0);
+	var lon = mx * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180 / Math.PI;
+	return { lat: lat, lon: ((lon + 540) % 360) - 180 };
+};
+mxn.util.mercX = mercX; mxn.util.mercY = mercY;
+
+/** no feature pop-ups while a tool uses the clicks (drawing, selecting): mutePopups(true) / (false), counted */
+MS.mutePopups = function (on) {
+	this._popupMute = Math.max(0, (this._popupMute || 0) + (on ? 1 : -1));
+	var muted = this._popupMute > 0;
+	if (muted !== !!this.popupsMuted) {
+		this.popupsMuted = muted;
+		hook(this, 'setPopupsEnabled', [!muted], null);
+	}
+	return muted;
+};
 
 function unsupported(ms, what) {
 	return mxn.ProviderError(what + ' is not supported by ' + ms.api, 'unsupported');
@@ -529,6 +582,8 @@ MS.startDrawing = function (kind, style) {
 	var pts = [], offs = [], preview = null, dragOff = false;
 	var el = this.currentElement;
 	el.style.cursor = 'crosshair';
+	this.mutePopups(true);
+	offs.push(function () { ms.mutePopups(false); });
 	var promise = new Promise(function (resolve, reject) {
 		var done = function (geom, text) {
 			cleanup();
@@ -637,7 +692,12 @@ MS.startDrawing = function (kind, style) {
 			showPreview();
 			if (kind === 'line' && pts.length === 2) { finish(); }
 		}));
-		offs.push(on('dblclick', function () {
+		offs.push(on('dblclick', function (e) {
+			// some maps (ArcGIS) give no click for the double click itself: its place is the last vertex
+			if (e && typeof e.lat === 'number' && pts.length) {
+				var last = pts[pts.length - 1];
+				if (last[0] !== e.lon || last[1] !== e.lat) { pts.push([e.lon, e.lat]); }
+			}
 			// the double click also produced two clicks: drop the duplicate vertex
 			if (pts.length > 2 && pts[pts.length - 1][0] === pts[pts.length - 2][0] && pts[pts.length - 1][1] === pts[pts.length - 2][1]) { pts.pop(); }
 			finish();
@@ -658,10 +718,13 @@ MS.drawGeometry = function (geometry, style, text) {
 MS.finishDrawing = function () { if (this.drawing) { this.drawing.finish(); } };
 MS.cancelDrawing = function () { if (this.drawing) { this.drawing.cancel(); } };
 
+/** removes the drawn graphics and the result layers of the analysis tools (buffers ...); returns what went */
 MS.clearGraphics = function () {
-	var g = this.getDataLayer && this.getDataLayer('mxn-graphics');
+	var g = this.getDataLayer && this.getDataLayer('mxn-graphics'), n = g ? g.features.features.length : 0;
 	if (g) { g.setData({ type: 'FeatureCollection', features: [] }); }
-	return true;
+	var results = (this.dataLayers || []).filter(function (l) { return l.graphic; });
+	results.forEach(function (l) { l.remove(); });
+	return { graphics: n, layers: results.map(function (l) { return l.name; }) };
 };
 
 // ------------------------------------------------------------------------------------------------- command catalogue
@@ -750,7 +813,15 @@ var catalog = [
 	{ name: 'invertSelection', group: 'Query', description: 'Invert the selection of a layer.', params: [LAYER], run: function (m, n) { return { selected: layerOf(m, n).invertSelection().length }; } },
 	{ name: 'clearSelection', group: 'Query', description: 'Clear the selection of a layer, or of all layers when no layer is given.', params: [P('layer', 'string', 'Layer name', { optional: true })],
 		run: function (m, n) { if (n) { layerOf(m, n).clearSelection(); } else { m.clearAllSelections(); } return true; } },
-	{ name: 'selectByClick', group: 'Query', description: 'Select features of a layer by clicking the map (omit layer to stop).', params: [P('layer', 'string', 'Layer name', { optional: true })], run: function (m, n) { return m.enableSelectByClick(n || null); } },
+	{ name: 'selectByClick', group: 'Query', description: 'Select features by clicking them; Ctrl adds, Shift removes (omit layer to stop).', params: [P('layer', 'string', 'Layer name', { optional: true })],
+		run: function (m, n) { if (!n) { return m.stopSelection(); } m.startSelection(n, 'click'); return 'click features -- Ctrl / Cmd adds, Shift removes'; } },
+	{ name: 'selectByRectangle', group: 'Query', description: 'Select features by dragging a box; Ctrl adds (green), Shift removes (red).', params: [LAYER],
+		run: function (m, n) { m.startSelection(n, 'rectangle'); return 'drag a box -- Ctrl / Cmd adds, Shift removes; Stop Selecting ends the tool'; } },
+	{ name: 'selectByPolygon', group: 'Query', description: 'Select features inside a polygon you click; double-click or Enter to finish.', params: [LAYER],
+		run: function (m, n) { m.startSelection(n, 'polygon'); return 'click the corners, double-click to finish -- Ctrl adds, Shift removes'; } },
+	{ name: 'selectByLasso', group: 'Query', description: 'Select features inside a free shape you drag.', params: [LAYER],
+		run: function (m, n) { m.startSelection(n, 'lasso'); return 'drag around the features -- Ctrl adds, Shift removes'; } },
+	{ name: 'stopSelecting', group: 'Query', description: 'Stop the selection tool (the map pans again).', params: [], run: function (m) { return m.stopSelection(); } },
 	{ name: 'heatmap', group: 'Analysis', description: 'Show a point layer as a heat map.', params: [LAYER, P('fromColor', 'string', COLOR, { optional: true }), P('toColor', 'string', COLOR, { optional: true }), P('radius', 'number', 'Radius px', { optional: true })],
 		run: function (m, n, from, to, r) { layerOf(m, n).heatmap({ from: from || '#22c55e', to: to || '#dc2626', radius: r || 20 }); return true; } },
 	{ name: 'classifyLayer', group: 'Analysis', description: 'Colour a layer by the values of a field.', params: [LAYER, P('field', 'string', 'Field')], run: function (m, n, f) { return layerOf(m, n).classify(f); } },
@@ -758,7 +829,21 @@ var catalog = [
 		run: function (m, n, d, u, c) { var b = layerOf(m, n).buffer(d, u || 'm', c ? { color: c } : null); return b.ready.then(function () { return { layer: b.name, buffers: b.count() }; }); } },
 	{ name: 'spatialQuery', group: 'Analysis', description: 'Select features of one layer within a distance of features of another layer.', params: [P('layer', 'string', 'Layer to select from'), P('nearLayer', 'string', 'Reference layer'), P('distance', 'number', 'Distance in meters'), P('nearWhere', 'string', 'SQL where for the reference layer', { optional: true })],
 		run: function (m, n, other, d, w) { return layerOf(m, n).nearby(other, d, 'm', w).then(function (f) { return { selected: f.length }; }); } },
-	{ name: 'animateLayer', group: 'Analysis', description: 'Animate a layer, revealing features in the order of a field.', params: [LAYER, P('field', 'string', 'Field to order by', { optional: true })], run: function (m, n, f) { layerOf(m, n).animate(f); return true; } },
+	{ name: 'animateLayer', group: 'Analysis', description: 'Animate a layer: flowing lines, wind and ocean currents, waves, traffic, ripples, thunderstorms, rain, snow, fire, hurricanes, flow arcs, 3D columns.',
+		params: [LAYER, P('type', 'string', 'Animation', { 'enum': ['flow', 'traffic', 'wind', 'currents', 'waves', 'ripple', 'lightning', 'rain', 'snow', 'fire', 'pulse', 'hurricane', 'arcs', 'columns', 'march', 'reveal'] }),
+			P('speedField', 'string', 'Field for the speed (wind speed, traffic speed, strike rate ...)', { optional: true }),
+			P('sizeField', 'string', 'Field for the size / intensity (wave height, magnitude, rain rate ...)', { optional: true }),
+			P('colorField', 'string', 'Field for the colour (categories or numbers)', { optional: true }),
+			P('palette', 'string', 'Colours', { optional: true, 'enum': ['wind', 'ocean', 'traffic', 'heat', 'fire', 'storm', 'rain', 'ice', 'cool', 'rainbow', 'mono'] }),
+			P('speed', 'number', 'Speed multiplier (1 = normal)', { optional: true })],
+		run: function (m, n, type, sf, zf, cf, pal, sp) {
+			var l = layerOf(m, n);
+			if (!type || type === 'reveal') { l.animate(sf || zf || cf); return { layer: l.name, animation: 'reveal' }; }
+			l.animate(type, { speedField: sf, sizeField: zf, colorField: cf, palette: pal, speed: sp });
+			return { layer: l.name, animation: type };
+		} },
+	{ name: 'stopAnimation', group: 'Analysis', description: 'Stop the animation of a layer, or of every layer when no layer is given.', params: [P('layer', 'string', 'Layer name', { optional: true })],
+		run: function (m, n) { if (n) { layerOf(m, n).stopAnimation(); } else { m.stopAnimations(); (m.dataLayers || []).forEach(function (l) { if (l.animation) { l.stopAnimation(); } }); } return true; } },
 	// drawing
 	{ name: 'drawPoint', group: 'Draw', description: 'Click the map to place a point symbol.', params: [P('symbol', 'string', 'Symbol', { 'enum': ['circle', 'square', 'triangle', 'star', 'diamond', 'cross', 'pin'] }), P('color', 'string', COLOR, { optional: true }), P('size', 'number', 'Size px', { optional: true })],
 		run: function (m, s, c, z) { m.startDrawing('point', { symbol: s, color: c || '#2563eb', size: z || 16 }); return 'click the map'; } },
@@ -778,7 +863,7 @@ var catalog = [
 	{ name: 'drawGeometry', group: 'Draw', description: 'Draw a GeoJSON geometry (Point, LineString, Polygon) at exact coordinates.', params: [P('geometry', 'object', 'GeoJSON geometry, coordinates as [lon, lat]'), P('color', 'string', COLOR, { optional: true }), P('text', 'string', 'Label for points', { optional: true })],
 		run: function (m, g, c, t) { return m.drawGeometry(g, { color: c || '#2563eb', fillColor: c || '#2563eb' }, t); } },
 	{ name: 'cancelDrawing', group: 'Draw', description: 'Cancel the current drawing.', params: [], run: function (m) { m.cancelDrawing(); return true; } },
-	{ name: 'clearGraphics', group: 'Draw', description: 'Remove all drawn graphics.', params: [], run: function (m) { return m.clearGraphics(); } },
+	{ name: 'clearGraphics', group: 'Draw', description: 'Remove all drawn graphics and the result layers of the analysis tools (buffers).', params: [], run: function (m) { return m.clearGraphics(); } },
 	// bookmarks
 	{ name: 'addBookmark', group: 'Bookmarks', description: 'Bookmark the current view.', params: [P('name', 'string', 'Bookmark name')], run: function (m, n) { return m.addBookmark(n); } },
 	{ name: 'goToBookmark', group: 'Bookmarks', description: 'Go to a bookmark.', params: [P('name', 'string', 'Bookmark name')], run: function (m, n) { return m.goToBookmark(n); } },

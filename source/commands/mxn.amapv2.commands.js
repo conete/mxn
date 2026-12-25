@@ -3,6 +3,7 @@
 
 mxn.register('amapv2', {
 Mapstraction: {
+	latLonToPixel: function (lat, lon) { var p = this.maps[this.api].lngLatToContainer(mxn.amap.toA(lat, lon)); return p ? { x: p.x !== undefined ? p.x : p.getX(), y: p.y !== undefined ? p.y : p.getY() } : null; },
 	getBearing: function () { return Math.round((((this.maps[this.api].getRotation() || 0) % 360) + 360) % 360); },
 	setBearing: function (deg) { this.maps[this.api].setRotation(deg, false, 300); return true; },
 	getPitch: function () { return Math.round(this.maps[this.api].getPitch() || 0); },

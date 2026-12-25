@@ -93,7 +93,8 @@ development stopped in 2014. mxn 4 is the next major version: it keeps the 2.x/3
 | Loading | script tags you add yourself | `mxn.load()` fetches the SDK (classic, ES-module or callback), CSS and keys; offline bundles |
 | Data | markers, polylines, KML/GeoRSS | data layers: GeoJSON, WFS 1.0–2.0 (GeoJSON or GML), OGC API – Features, ArcGIS feature services, OpenStreetMap (Overpass), CSV, WMS, XYZ, KML — SQL `where` queries, select, filter, style, label, classify, heat maps, buffers, spatial queries |
 | Services | geocoder per provider | geocoding, reverse geocoding and routing with each provider's own services, or Nominatim / OSRM on open maps |
-| Tools | — | 60 map commands (navigation, basemaps, controls, drawing & measuring, bookmarks, PNG/PDF export, rotation & 3D) with JSON schemas and LLM tool definitions |
+| Tools | — | 65 map commands (navigation, basemaps, controls, drawing & measuring, selection tools, animations, bookmarks, PNG/PDF export, rotation & 3D) with JSON schemas and LLM tool definitions |
+| Animation | `animateMarker` | animated data layers on every map, 2D, tilted or 3D: wind, ocean currents, waves, traffic, ripples, thunderstorms, rain, snow, fire, hurricanes, flow arcs, 3D columns — on points, lines and polygons, driven by your fields |
 | Keys | in your page source | `mxn.keys` — saved **encrypted** (AES-GCM-256, non-extractable key) in the browser, or a git-ignored `mxn.keys.js` |
 | Licensing | — | vendor services stay on the maps whose terms allow them; mxn explains when it refuses |
 | Pages | web server needed | `file://`, any web server or a CDN; OSM tiles fall back to a Referer-free server on `file://` |
@@ -159,6 +160,29 @@ Leaflet and OpenLayers draw in 2D only (OpenLayers' ol-cesium add-on needs a bun
 glTF objects work on ArcGIS, Cesium, MapLibre / Mapbox (drawn with three.js, loaded on first use), Google 3D, Tencent and the
 globe; the same `heading` (degrees clockwise from north), `scale` and `size` (metres) give the same result on each.
 
+## Animated layers
+
+```js
+wind.animate('wind', { speedField: 'speed_ms' });                 // particles on streamlines, coloured and paced by speed
+roads.animate('traffic', { speedField: 'speed_kmh' });            // dashes at the speed of each road, slow red -> fast green
+quakes.animate('ripple', { sizeField: 'mag', palette: 'heat' });   // rings as wide and frequent as the magnitude
+cells.animate('lightning', { speedField: 'strikes_min' });        // flashes in storm cells, strikes on points
+swell.animate('waves', { sizeField: 'wave_height_m' });           // travelling waves on lines, moving crests in areas
+flights.animate('arcs', { sizeField: 'passengers' });             // origin-destination arcs, lifted when the map is tilted
+layer.stopAnimation();                                             // mxn.animations lists the types and their fields
+```
+
+Types: `flow`, `traffic`, `wind`, `currents`, `waves`, `ripple`, `lightning`, `rain`, `snow`, `fire`, `pulse`, `hurricane`,
+`arcs`, `columns`, `march` — each draws points, lines and polygons. Parameters: `speedField`, `sizeField`, `colorField`
+(categories or numbers), `directionField`, `palette` (`wind`, `ocean`, `traffic`, `heat`, `fire`, `storm` …), `color`,
+`speed`, `density`, `width`, `trail`, `direction`, `opacity`, `layerOpacity`. One canvas over the map draws every animated
+layer through the engine's own projection (`map.latLonToPixel`), so it works on 2D, rotated, tilted and 3D views (Cesium's
+globe, ArcGIS's scene) alike, with no WebGL. Sample data for every type is in `examples/data/anim-*.geojson`
+(`tools/gen-anim-data.mjs`: synthetic weather, USGS earthquakes, OpenStreetMap roads of Singapore).
+
+Selection tools: `map.startSelection(layer, 'rectangle' | 'polygon' | 'lasso' | 'click')` — Ctrl adds, Shift removes, the
+shape turns green / red; `map.dataSelected` reports `{ count, added, removed, mode }` for every change.
+
 ## Local maps
 
 China: **Baidu GL, AMap (Gaode) 2.0, Tencent GL, Tianditu** — your WGS-84 data (GPS, GeoJSON, OpenStreetMap) is converted
@@ -201,7 +225,7 @@ source/             the sources
   mxn.libs.js       provider & version registry (mxn.libs.json is generated from it)
   mxn.core.js       Mapstraction, LatLonPoint, BoundingBox, Marker, Polyline, TileMap
   mxn.data.js       data layers, SQL where engine, geometry, licensing policy
-  mxn.commands.js   the 60 map commands + dispatcher; mxn.geocoder.js, mxn.directions.js, mxn.basemap.js
+  mxn.commands.js   the 65 map commands + dispatcher; mxn.geocoder.js, mxn.directions.js, mxn.basemap.js
   core/ commands/ data/ geocoder/ route/   one file per engine and module: mxn.<engine>v<major>.<module>.js
   interactive/ 3D/ label/                  ideLab editing & 3D, KolorMap labels
 examples/           quickstart.html + tools-panel.js, the classic 2013 examples, ideLab demos, old test pages, data/
